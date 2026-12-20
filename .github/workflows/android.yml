@@ -16,9 +16,20 @@ on:
       - "tools/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
+    inputs:
+      probe_only:
+        description: 仅运行 API 37 探针
+        type: string
+        required: false
+        default: 'false'
+      probe_run_id:
+        description: 复用产物的运行 ID
+        required: false
+        default: '50615125280'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -30,6 +41,7 @@ env:
 jobs:
   resources:
     name: 构建 Android 壳资源
+    if: github.event_name != 'workflow_dispatch' || inputs.probe_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -143,6 +155,7 @@ jobs:
 
   native-tools:
     name: 原生工具链回归
+    if: github.event_name != 'workflow_dispatch' || inputs.probe_only != 'true'
     needs: resources
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -254,6 +267,7 @@ jobs:
 
   android-apk:
     name: 构建 Android APK
+    if: github.event_name != 'workflow_dispatch' || inputs.probe_only != 'true'
     needs: resources
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -443,6 +457,7 @@ jobs:
 
   android-smoke:
     name: Android 模拟器冒烟
+    if: github.event_name != 'workflow_dispatch' || inputs.probe_only != 'true'
     needs: [android-apk, native-tools]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -492,5 +507,64 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: android-smoke-artifacts
+          path: android-smoke-artifacts
+          if-no-files-found: warn
+
+  api37-probe:
+    name: API 37 探针
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_only == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 下载探针 APK
+        uses: actions/download-artifact@v7
+        with:
+          name: android-apk-x86_64
+          path: android-smoke-apk
+          run-id: ${{ inputs.probe_run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 下载加固冒烟 APK
+        uses: actions/download-artifact@v7
+        with:
+          name: android-protected-smoke
+          path: android-protected-apks
+          run-id: ${{ inputs.probe_run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 启用 KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: 启动 API 37 模拟器并运行冒烟
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 37.0
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: |
+            echo "Android API $(adb shell getprop ro.build.version.sdk)";
+            APK="$(find "$GITHUB_WORKSPACE/android-smoke-apk" -name '*.apk' | head -n 1)";
+            bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh" "$APK" "$GITHUB_WORKSPACE/android-smoke-artifacts";
+            bash "$GITHUB_WORKSPACE/scripts/android-protected-smoke.sh" "$GITHUB_WORKSPACE/android-protected-apks" "$GITHUB_WORKSPACE/android-smoke-artifacts"
+
+      - name: 上传探针产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-api37-artifacts
           path: android-smoke-artifacts
           if-no-files-found: warn
