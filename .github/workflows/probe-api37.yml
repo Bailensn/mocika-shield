@@ -1,0 +1,70 @@
+name: Probe API 37
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 需要复用产物的运行 ID
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    name: API 37 冒烟探针
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 下载本次运行的 APK
+        uses: actions/download-artifact@v7
+        with:
+          name: android-apk-x86_64
+          path: android-smoke-apk
+          run-id: ${{ inputs.run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 下载加固冒烟 APK
+        uses: actions/download-artifact@v7
+        with:
+          name: android-protected-smoke
+          path: android-protected-apks
+          run-id: ${{ inputs.run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 启用 KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: 启动 API 37 模拟器
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 37.0
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: |
+            echo "Android 版本: $(adb shell getprop ro.build.version.release) API $(adb shell getprop ro.build.version.sdk)";
+            APK="$(find "$GITHUB_WORKSPACE/android-smoke-apk" -name '*.apk' | head -n 1)";
+            bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh" "$APK" "$GITHUB_WORKSPACE/android-smoke-artifacts";
+            bash "$GITHUB_WORKSPACE/scripts/android-protected-smoke.sh" "$GITHUB_WORKSPACE/android-protected-apks" "$GITHUB_WORKSPACE/android-smoke-artifacts"
+
+      - name: 上传探针产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-api37-artifacts
+          path: android-smoke-artifacts
+          if-no-files-found: warn
