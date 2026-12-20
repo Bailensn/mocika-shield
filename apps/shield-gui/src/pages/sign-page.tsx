@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Clipboard, FolderKey, FolderOpen, KeyRound, Loader2, RotateCcw } from "lucide-react";
+import { Clipboard, FolderKey, FolderOpen, KeyRound, Loader2, RotateCcw, Save } from "lucide-react";
 import { AppButton, DropZone, SelectInput, SelectedApkCard, StatusMessage, TextInput } from "@/components/app/common";
 import { ProtectProgressPanel } from "@/components/app/protect-progress-panel";
 import { ApplicationSharingCheckbox } from "@/components/app/application-sharing-checkbox";
+import { useApkExport } from "@/hooks/use-apk-export";
 import { useClipboard } from "@/hooks/use-clipboard";
 import { useSignWorkflow } from "@/hooks/use-sign-workflow";
 import { basename } from "@/lib/path";
@@ -51,6 +52,10 @@ export function SignPage({
     sharing,
     apkPath,
     outputPath,
+    resolvedOutputPath,
+    outputError,
+    exportsDirectoryMissing,
+    isAndroid,
     setOutputPath,
     state,
     error,
@@ -69,17 +74,19 @@ export function SignPage({
     certificate: selectedCertificate,
     buildInfo,
   });
+  // 完成态“保存 APK”：Android 使用系统保存对话框，桌面仍为在文件夹中显示。
+  const { exporting, exportError, exportApk } = useApkExport(locale, resolvedOutputPath);
 
   return (
-    <section className="min-h-full px-10 py-9">
+    <section className="min-h-full px-4 py-5 sm:px-6 sm:py-7 lg:px-10 lg:py-9">
       {!hasApk ? (
         <div className="mx-auto w-full max-w-5xl">
-          <h1 className="text-[28px] font-semibold tracking-normal">{t(locale, "signTitle")}</h1>
-          <div className="mt-16">
+          <h1 className="text-[24px] font-semibold tracking-normal sm:text-[28px]">{t(locale, "signTitle")}</h1>
+          <div className="mt-8 sm:mt-16">
             <DropZone
               locale={locale}
               active={dragActive}
-              title={t(locale, "dropApk")}
+              title={isAndroid ? t(locale, "tapSelectApk") : t(locale, "dropApk")}
               subtitle={t(locale, "onlyApk")}
               onBrowse={browseApk}
             />
@@ -99,6 +106,11 @@ export function SignPage({
               </StatusMessage>
             </div>
           )}
+          {runtimeInfoLoaded && exportsDirectoryMissing && (
+            <div className="mt-5">
+              <StatusMessage kind="warning">{t(locale, "exportDirectoryUnavailable")}</StatusMessage>
+            </div>
+          )}
           {error && (
             <div className="mt-5">
               <StatusMessage kind="error">{error}</StatusMessage>
@@ -109,7 +121,7 @@ export function SignPage({
         <div className="mx-auto w-full max-w-6xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="text-[28px] font-semibold tracking-normal">{t(locale, "signTitle")}</h1>
+              <h1 className="text-[24px] font-semibold tracking-normal sm:text-[28px]">{t(locale, "signTitle")}</h1>
               <p className="mt-1 truncate text-sm text-muted-foreground">{basename(apkPath)}</p>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -117,7 +129,7 @@ export function SignPage({
               {state !== "done" && (
                 <AppButton
                   className="min-w-[136px]"
-                  disabled={sharing.pending || taskLocked || !apkPath || !runtimeInfoLoaded || !selectedCertificate || state === "signing"}
+                  disabled={sharing.pending || taskLocked || !apkPath || !runtimeInfoLoaded || !selectedCertificate || Boolean(outputError) || state === "signing"}
                   onClick={sign}
                 >
                   {state === "signing" ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
@@ -133,8 +145,8 @@ export function SignPage({
             </div>
           </div>
 
-          <div className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="space-y-4">
+          <div className="mt-6 grid gap-5 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="min-w-0 space-y-4">
             <SelectedApkCard locale={locale} path={apkPath} disabled={taskLocked} onChange={browseApk} />
             <div className="rounded-[14px] border bg-card p-4">
               <label className="field-label" htmlFor="sign-certificate">{t(locale, "selectCertificate")}</label>
@@ -180,20 +192,28 @@ export function SignPage({
                 disabled={taskLocked}
                 onChange={(e) => setOutputPath(e.target.value)}
               />
+              {isAndroid && <p className="mt-2 text-xs leading-5 text-muted-foreground">{t(locale, "androidSignOutputHint")}</p>}
+              {isAndroid && outputError && <div className="mt-2"><StatusMessage kind="warning">{outputError}</StatusMessage></div>}
             </div>
             {state === "done" && (
               <StatusMessage
                 kind="success"
-                action={
-                  <AppButton size="sm" variant="secondary" onClick={() => void api.showInFolder(outputPath)}>
+                action={isAndroid ? (
+                  <AppButton size="sm" variant="secondary" disabled={exporting} onClick={() => void exportApk()}>
+                    {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    {exporting ? t(locale, "savingApk") : t(locale, "saveApk")}
+                  </AppButton>
+                ) : (
+                  <AppButton size="sm" variant="secondary" onClick={() => void api.showInFolder(resolvedOutputPath)}>
                     <FolderOpen className="h-4 w-4" />
                     {t(locale, "showInFolder")}
                   </AppButton>
-                }
+                )}
               >
                 {t(locale, "signDone")}
               </StatusMessage>
             )}
+            {exportError && <StatusMessage kind="error">{exportError}</StatusMessage>}
             {error && (
               <StatusMessage
                 kind="error"

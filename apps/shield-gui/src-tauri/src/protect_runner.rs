@@ -65,6 +65,16 @@ pub(crate) async fn execute_protect_apk(
 ) -> Result<(), ExecutionFailure> {
     cancel_handle.inner().0.store(false, Ordering::SeqCst);
 
+    // 用户明确 Android 端不需要低版本目标适配：仅保留标准运行时，避免误报缺失兼容资源。
+    #[cfg(target_os = "android")]
+    if matches!(request.runtime_mode, RuntimeMode::AndroidApi19) {
+        return Err(
+            "Android 应用仅支持标准运行时；如需 Android 4.4 兼容模式，请在桌面版或 CLI 中处理"
+                .to_string()
+                .into(),
+        );
+    }
+
     let app = window.app_handle().clone();
 
     let resolved_apktool = request

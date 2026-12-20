@@ -7,6 +7,21 @@ license = "MIT OR Apache-2.0"
 description = "Mocika Shield 核心加固与签名能力"
 repository = "git@github.com:mocikadev/mocika-shield.git"
 
+[features]
+# Android 端与原生工具链测试使用；默认桌面／CLI 构建保持既有 Java 工具链路。
+native-tools = [
+    "dep:apksig-rs",
+    "dep:jks",
+    "dep:p12-keystore",
+    "dep:rsa",
+    "dep:rcgen",
+    "dep:pkcs8",
+    "dep:p256",
+    "dep:p384",
+    "dep:rand_core",
+    "dep:time",
+]
+
 [dependencies]
 anyhow = "1.0"
 thiserror = "2.0"
@@ -26,6 +41,18 @@ rand = { workspace = true }
 sha1 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# 原生工具链依赖仅在显式启用 native-tools 时编译，不进入桌面默认构建。
+apksig-rs = { version = "1.0.2", optional = true }
+jks = { version = "0.3.3", default-features = false, features = ["rand"], optional = true }
+p12-keystore = { version = "0.4.3", optional = true }
+rsa = { version = "0.9", features = ["sha2"], optional = true }
+rcgen = { version = "0.14", optional = true }
+pkcs8 = { version = "0.10", features = ["alloc", "pem"], optional = true }
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"], optional = true }
+p384 = { version = "0.13", features = ["ecdsa", "pkcs8"], optional = true }
+rand_core = { version = "0.6", features = ["getrandom"], optional = true }
+time = { version = "0.3", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_SystemServices", "Win32_System_Threading"] }

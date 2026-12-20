@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import {
+  isAndroidUserAgent,
+  isLocalAbsolutePath,
+  resolvePickedFileKind,
+  type PickedFileKind,
+  type RuntimePlatform,
+} from "@/lib/platform";
 
 export type SignConfig = {
   keystore_path?: string | null;
@@ -161,6 +168,27 @@ export type BuildInfo = {
   keytool_ready: boolean;
   java_major?: number | null;
   min_java_major: number;
+  /** 运行平台：Android 使用系统 WebView 与原生工具链，桌面保持 Java 链路。 */
+  platform: RuntimePlatform;
+  /** 原生工具链（纯 Rust）是否已编入并可用；Android 构建应为 true。 */
+  native_tools: boolean;
+  /** Android 应用导出目录（绝对路径）；缺失或不可用时为 null。桌面通常为 null。 */
+  exports_dir: string | null;
+};
+
+/** 导出 APK 的结果；取消时 cancelled 为 true，成功时尽量回填 name / location。 */
+export type ExportApkResult = {
+  cancelled: boolean;
+  name?: string;
+  location?: string;
+};
+
+/** Android 原生返回的安全区（CSS px）；桌面不调用该命令。 */
+export type SafeAreaInsets = {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
 };
 
 export type TaskKind = "protect" | "sign";
@@ -192,6 +220,17 @@ export type DragDropPayload = {
 
 export type { SharingChoice, SharingInspection } from "./application-sharing-state";
 import type { SharingChoice, SharingInspection } from "./application-sharing-state";
+
+// 记录最近一次 BuildInfo 平台：文件选择器封装可能在 BuildInfo 返回前就触发，
+// 此时用 UA 兜底；一旦拿到后端平台信息，以它为准。
+let runtimePlatform: RuntimePlatform | null = null;
+
+function isAndroidRuntime() {
+  if (runtimePlatform) {
+    return runtimePlatform === "android";
+  }
+  return isAndroidUserAgent();
+}
 
 export const api = {
   inspectApplicationSharing: (path: string) => invoke<SharingInspection | null>("inspect_application_sharing", { path }),
@@ -255,24 +294,46 @@ export const api = {
   dismissUpdate: (version: string) => invoke<void>("dismiss_update", { version }),
   getDismissedVersion: () => invoke<string | null>("get_dismissed_version"),
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
-  getBuildInfo: () => invoke<BuildInfo>("get_build_info"),
+  getBuildInfo: async () => {
+    const info = await invoke<BuildInfo>("get_build_info");
+    if (info.platform === "android" || info.platform === "desktop") {
+      runtimePlatform = info.platform;
+    }
+    return info;
+  },
   getDiagnosticInfo: () => invoke<string>("get_diagnostic_info"),
+  importPickedFile: (uri: string, kind: PickedFileKind) =>
+    invoke<string>("import_picked_file", { uri, kind }),
+  exportApk: (path: string) => invoke<ExportApkResult>("export_apk", { path }),
+  getSafeAreaInsets: () => invoke<SafeAreaInsets>("get_safe_area_insets"),
 };
 
+/**
+ * 选择单个文件。
+ * 桌面端保持原有行为；Android 上系统选择器返回 content:// / file://，
+ * 这里自动调用 import_picked_file 复制到应用私有目录并返回稳定本地路径。
+ * 导入失败会抛出错误，由调用方提示，避免静默无响应。
+ */
 export async function openFileDialog(
   filterName: string,
   extensions: string[],
   defaultPath?: string,
+  kind?: PickedFileKind,
 ) {
   const result = await open({
     multiple: false,
     defaultPath,
     filters: [{ name: filterName, extensions }],
   });
-  if (Array.isArray(result)) {
-    return result[0] ?? null;
+  const picked = Array.isArray(result) ? result[0] ?? null : result ?? null;
+  if (!picked) {
+    return null;
   }
-  return result ?? null;
+  if (!isAndroidRuntime() || isLocalAbsolutePath(picked)) {
+    return picked;
+  }
+  // Android 系统选择器返回的是 URI，复制到应用私有目录后再进入既有路径语义。
+  return api.importPickedFile(picked, resolvePickedFileKind(filterName, extensions, kind));
 }
 
 export async function openDirectoryDialog(defaultPath?: string) {
@@ -285,4 +346,4 @@ export function onTauriEvent<T>(event: string, handler: (payload: T) => void) {
   return listen<T>(event, (e) => handler(e.payload));
 }
 
-export type { UnlistenFn };
+export type { UnlistenFn, PickedFileKind };

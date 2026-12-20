@@ -5,9 +5,9 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 mod creation;
-#[cfg(any(not(windows), test))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 mod generation;
-#[cfg(any(not(windows), test))]
+#[cfg(any(test, all(not(windows), not(feature = "native-tools"))))]
 mod legacy;
 #[cfg(test)]
 mod ordinary_tests;
@@ -25,12 +25,21 @@ pub fn extract_keystore_cert_fingerprint(
     password: &str,
     kind: Option<&str>,
 ) -> Result<String> {
-    #[cfg(windows)]
-    return crate::java_adapter::certificate_session(|context, java| {
-        context.certificate_fingerprint(java, path, alias, password, kind)
-    });
-    #[cfg(not(windows))]
-    legacy::fingerprint(path, alias, password, kind)
+    // 启用 native-tools 时由原生 keystore 读取接管；桌面默认构建继续使用 Java。
+    #[cfg(feature = "native-tools")]
+    {
+        crate::native::keystore::extract_fingerprint(path, alias, password, kind)
+    }
+    #[cfg(all(not(feature = "native-tools"), windows))]
+    {
+        crate::java_adapter::certificate_session(|context, java| {
+            context.certificate_fingerprint(java, path, alias, password, kind)
+        })
+    }
+    #[cfg(all(not(feature = "native-tools"), not(windows)))]
+    {
+        legacy::fingerprint(path, alias, password, kind)
+    }
 }
 
 /// Windows Alias 不经过原生参数或本地编码文本；其他平台保留原工具行为。
@@ -39,12 +48,21 @@ pub fn query_keystore_aliases(
     password: &str,
     kind: Option<&str>,
 ) -> Result<Vec<String>> {
-    #[cfg(windows)]
-    return crate::java_adapter::certificate_session(|context, java| {
-        context.certificate_aliases(java, path, password, kind)
-    });
-    #[cfg(not(windows))]
-    legacy::aliases(path, password, kind)
+    // 启用 native-tools 时由原生 keystore 读取接管；桌面默认构建继续使用 Java。
+    #[cfg(feature = "native-tools")]
+    {
+        crate::native::keystore::query_aliases(path, password, kind)
+    }
+    #[cfg(all(not(feature = "native-tools"), windows))]
+    {
+        crate::java_adapter::certificate_session(|context, java| {
+            context.certificate_aliases(java, path, password, kind)
+        })
+    }
+    #[cfg(all(not(feature = "native-tools"), not(windows)))]
+    {
+        legacy::aliases(path, password, kind)
+    }
 }
 
 /// 使用显式 Java、适配资源及私有工作根进行只读查询；密码不进入请求文件。

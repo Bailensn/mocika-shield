@@ -1,18 +1,18 @@
 //! 保留原 keytool 只读调用和文本协议；不依赖 services、数据库或界面。
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use super::keytool_command;
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use crate::{
     diagnostic::{Diagnostic, FailureCode, ToolName},
     utils::find_keytool,
 };
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use anyhow::Context;
 use anyhow::Result;
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use std::path::Path;
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 pub(super) fn aliases(path: &Path, password: &str, kind: Option<&str>) -> Result<Vec<String>> {
     let keytool =
         find_keytool().map_err(|error| Diagnostic::new(FailureCode::ToolNotFound).attach(error))?;
@@ -112,7 +112,7 @@ fn classify_keytool_error(stderr: &str) -> String {
     reason.to_string()
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 pub(super) fn fingerprint(
     ks: &Path,
     alias: &str,

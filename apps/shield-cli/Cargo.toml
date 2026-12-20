@@ -10,6 +10,7 @@ repository = "git@github.com:mocikadev/mocika-shield.git"
 [features]
 agent-executor = ["dep:rustix", "dep:libc", "dep:windows-sys"]
 mcp-server = ["agent-executor", "dep:rmcp", "dep:tokio", "dep:tokio-util"]
+native-tools = ["shield-core/native-tools"]
 
 [[bin]]
 name = "shield"

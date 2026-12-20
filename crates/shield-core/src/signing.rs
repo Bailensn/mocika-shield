@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 mod artifacts;
 mod diagnostic;
 mod runner;
+#[cfg(feature = "native-tools")]
+pub(crate) use artifacts::Artifacts;
 use diagnostic::classify_apksigner_error;
 pub(crate) use diagnostic::fixed_failure;
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, not(feature = "native-tools")), test))]
 pub(crate) use runner::run_default as sign_apk_default;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -79,10 +81,19 @@ pub fn sign_apk_with_progress(
     opts: &SignOptions,
     on_progress: impl FnMut(SigningProgressStep) -> std::result::Result<(), String>,
 ) -> Result<()> {
-    #[cfg(windows)]
-    return sign_apk_default(opts, on_progress);
-    #[cfg(not(windows))]
-    runner::run(opts, None, on_progress)
+    // 启用 native-tools 时由纯 Rust 签名链路接管；桌面默认构建继续使用 Java。
+    #[cfg(feature = "native-tools")]
+    {
+        crate::native::signing::sign_apk_with_progress(opts, on_progress)
+    }
+    #[cfg(all(not(feature = "native-tools"), windows))]
+    {
+        sign_apk_default(opts, on_progress)
+    }
+    #[cfg(all(not(feature = "native-tools"), not(windows)))]
+    {
+        runner::run(opts, None, on_progress)
+    }
 }
 
 /// 显式适配入口：Java 及 opts.apksigner_path 必须已选定，不重新搜索全局工具。

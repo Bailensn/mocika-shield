@@ -89,6 +89,16 @@ pub(crate) async fn check_update_impl(
     state: &AppConfigState,
     force: bool,
 ) -> Result<UpdateCheckResult, String> {
+    // Android 尚未接入独立发布通道：不把桌面 Release 当作移动端更新提示。
+    if cfg!(target_os = "android") {
+        let _ = (state, force);
+        return Ok(UpdateCheckResult {
+            has_update: false,
+            latest_version: None,
+            release_url: None,
+            update_level: None,
+        });
+    }
     if !force {
         if let Some(cached) = get_cached_update(state) {
             return Ok(cached);

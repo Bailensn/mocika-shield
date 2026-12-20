@@ -80,11 +80,17 @@
     height: 100%;
   }
 
+  html {
+    /* Android 边到边显示时，状态栏/手势条区域沿用当前主题背景，避免白边或黑边。 */
+    background-color: hsl(var(--background));
+  }
+
   body {
     @apply m-0 overflow-hidden bg-background text-foreground antialiased;
     font-family: Inter, "Noto Sans SC", "Segoe UI", "PingFang SC", system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.5;
+    overscroll-behavior: none;
   }
 
   button,
@@ -152,5 +158,104 @@
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Android 系统 WebView 适配（桌面端安全区为 0，不影响原布局）
+ * 说明：这些规则写在 @layer 之外，确保覆盖 Tailwind 工具类（如 p-0 / p-6）。
+ * ------------------------------------------------------------------------- */
+
+/*
+ * 安全区契约：默认读取 WebView 的 env(safe-area-inset-*)。
+ * Android WebView 在 edge-to-edge 下可能把系统栏安全区报告为 0，原生侧可在 :root 注入
+ * --safe-area-inset-*（或 --app-safe-*）覆盖，前端所有安全区布局都会自动跟随；
+ * 原生侧若直接内缩 WebView 内容区域，则无需注入，env() 为 0 时不会重复留白。
+ */
+:root {
+  --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --app-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --app-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --app-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
+/* 视口高度：旧系统 WebView 不支持 dvh 时回退 100vh。 */
+.app-viewport {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* 根容器安全区：避免顶部状态栏/刘海、底部手势条与左右挖孔遮挡交互区域。 */
+.app-safe-area {
+  padding-top: var(--app-safe-top, 0px);
+  padding-right: var(--app-safe-right, 0px);
+  padding-bottom: var(--app-safe-bottom, 0px);
+  padding-left: var(--app-safe-left, 0px);
+}
+
+/* 全屏遮罩（弹框）：留出安全区并保持至少 1rem 内边距；≥640px 恢复桌面 1.5rem。 */
+.app-overlay {
+  padding: max(1rem, var(--app-safe-top, 0px)) max(1rem, var(--app-safe-right, 0px))
+    max(1rem, var(--app-safe-bottom, 0px)) max(1rem, var(--app-safe-left, 0px));
+}
+
+/* Sheet 内容安全区：窄屏下顶/底/左右都避开系统区域；桌面恢复 1.5rem。 */
+.app-sheet-safe {
+  padding: max(1rem, var(--app-safe-top, 0px)) max(1rem, var(--app-safe-right, 0px))
+    max(1rem, var(--app-safe-bottom, 0px)) max(1rem, var(--app-safe-left, 0px));
+}
+
+/* 左侧抽屉式侧边栏只避让左右安全区，顶部/底部由侧边栏头部和底部处理。 */
+.app-sheet-side-safe {
+  padding-left: var(--app-safe-left, 0px);
+  padding-right: var(--app-safe-right, 0px);
+}
+
+/* Sheet 右上角关闭按钮：顶到状态栏或刘海下方，桌面端等价于 top-4 right-4。 */
+.app-sheet-close {
+  top: max(1rem, var(--app-safe-top, 0px));
+  right: max(1rem, var(--app-safe-right, 0px));
+}
+
+/* 侧边栏头部/底部安全区：桌面端退化为原 pt-4 / pb-5。 */
+.app-sidebar-header {
+  padding-top: calc(1rem + var(--app-safe-top, 0px));
+}
+
+.app-sidebar-footer {
+  padding-bottom: calc(1.25rem + var(--app-safe-bottom, 0px));
+}
+
+/* 小屏证书弹框：限制在视口内并让主体区域独立滚动；桌面恢复原有 78vh 紧凑高度。 */
+.app-modal-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - 2rem - var(--app-safe-top, 0px) - var(--app-safe-bottom, 0px));
+}
+
+/* 错误报告等右下角悬浮元素：避开手势条与右侧挖孔；桌面等价于 bottom-4 right-5。 */
+.app-fixed-bottom-right {
+  bottom: calc(1rem + var(--app-safe-bottom, 0px));
+  right: calc(1.25rem + var(--app-safe-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .app-overlay,
+  .app-sheet-safe {
+    padding: 1.5rem;
+  }
+
+  .app-modal-shell {
+    display: block;
+    max-height: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* 触屏下图标按钮增大点击热区，桌面端尺寸保持不变。 */
+  .icon-button {
+    height: 2.5rem;
+    width: 2.5rem;
   }
 }

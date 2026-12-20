@@ -35,7 +35,7 @@ export function ProtectProgressPanel({
     return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
   })();
   return (
-    <aside className="rounded-[14px] border bg-card p-4">
+    <aside className="min-w-0 rounded-[14px] border bg-card p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">{showProgress ? t(locale, "running") : t(locale, "ready")}</h2>
         {showProgress && <span className="text-xs tabular-nums text-muted-foreground">{percent}%{elapsed ? ` · ${elapsed}` : ""}</span>}
@@ -51,7 +51,7 @@ export function ProtectProgressPanel({
             ) : (
               <span className="h-4 w-4 rounded-full border" />
             )}
-            <span className="text-sm">{stepLabels[step]?.[locale] ?? step}</span>
+            <span className="min-w-0 break-words text-sm">{stepLabels[step]?.[locale] ?? step}</span>
           </div>
         ))}
       </div>

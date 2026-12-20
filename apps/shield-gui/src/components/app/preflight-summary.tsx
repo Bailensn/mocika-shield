@@ -34,11 +34,13 @@ export function PreflightSummary({
       verdict === "warning" && "border-warning/35 bg-warning/5",
       verdict === "blocked" && "border-destructive/30 bg-destructive/5",
     )}>
-      <div className="flex items-start justify-between gap-3">
-        <SeverityIcon severity={verdict} className="mt-0.5 h-5 w-5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">{t(locale, verdict === "ready" ? "preflightReady" : verdict === "warning" ? "preflightWarning" : "preflightBlocked")}</h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">{t(locale, verdict === "ready" ? "preflightReadyHint" : verdict === "warning" ? "preflightWarningHint" : "preflightBlockedHint")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-[12rem] flex-1 items-start gap-3">
+          <SeverityIcon severity={verdict} className="mt-0.5 h-5 w-5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold">{t(locale, verdict === "ready" ? "preflightReady" : verdict === "warning" ? "preflightWarning" : "preflightBlocked")}</h2>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{t(locale, verdict === "ready" ? "preflightReadyHint" : verdict === "warning" ? "preflightWarningHint" : "preflightBlockedHint")}</p>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           {onCopyDiagnostic && verdict !== "ready" && <button type="button" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={onCopyDiagnostic}><Clipboard className="h-4 w-4" />{copyLabel ?? t(locale, "copyDiagnosticSummary")}</button>}
@@ -54,7 +56,7 @@ export function PreflightSummary({
         {visibleChecks.map((check, index) => (
           <div key={`${check.code}-${index}`} className="flex items-start gap-2 rounded-xl border bg-background/70 px-3 py-2.5">
             <SeverityIcon severity={check.severity} className="mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0"><div className="text-xs font-medium">{checkTitle(locale, check)}</div><div className="mt-1 text-xs leading-5 text-muted-foreground">{checkDetail(locale, check)}</div></div>
+            <div className="min-w-0"><div className="break-words text-xs font-medium">{checkTitle(locale, check)}</div><div className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground">{checkDetail(locale, check)}</div></div>
           </div>
         ))}
       </div>}

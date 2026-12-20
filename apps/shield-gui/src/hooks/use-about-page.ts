@@ -17,9 +17,11 @@ const defaultAppInfo: AppInfo = {
 
 export function useAboutPage({
   locale,
+  isAndroid = false,
   setUpdateInfo,
 }: {
   locale: Locale;
+  isAndroid?: boolean;
   setUpdateInfo: (result: UpdateCheckResult | null) => void;
 }) {
   const [appInfo, setAppInfo] = useState<AppInfo>(defaultAppInfo);
@@ -39,6 +41,9 @@ export function useAboutPage({
       if (result.has_update && result.latest_version) {
         setUpdateInfo(result);
         setMessage(`${t(locale, "updateAvailable")} v${result.latest_version}`);
+      } else if (isAndroid) {
+        // Android 后端固定返回无更新；明确说明暂未接入更新通道，避免误导为已是最新桌面版。
+        setMessage(t(locale, "androidUpdateUnavailable"));
       } else {
         setMessage(t(locale, "upToDate"));
       }
@@ -47,7 +52,7 @@ export function useAboutPage({
     } finally {
       setChecking(false);
     }
-  }, [locale, setUpdateInfo]);
+  }, [isAndroid, locale, setUpdateInfo]);
 
   const copyDiagnosticInfo = useCallback(async () => {
     setCopyingDiagnostic(true);

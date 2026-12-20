@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApplicationSharing } from "@/hooks/use-application-sharing";
-import { isApk, signedOutputPath } from "@/lib/path";
+import { androidSignedOutputPath, isApk, resolveAndroidSignOutput, signedOutputPath } from "@/lib/path";
 import { t, type Locale } from "@/lib/i18n";
 import { getSignJavaError } from "@/lib/java";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { isAndroidPlatform } from "@/lib/platform";
 import {
   api,
   onTauriEvent,
@@ -29,6 +30,7 @@ export function useSignWorkflow({
 }) {
   const [apkPath, setApkPath] = useState("");
   const [outputPath, setOutputPath] = useState("");
+  const [outputEdited, setOutputEdited] = useState(false);
   const [state, setState] = useState<SignState>("idle");
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
@@ -41,6 +43,29 @@ export function useSignWorkflow({
   const sharing = useApplicationSharing(apkPath);
 
   const activeCertificate = taskCertificate ?? certificate;
+  // Android 默认输出到应用导出目录，桌面保持原 signedOutputPath 行为。
+  const androidPlatform = isAndroidPlatform(buildInfo);
+  const androidExportsDir = androidPlatform ? (buildInfo?.exports_dir ?? "").trim() : "";
+  const exportsDirectoryMissing = androidPlatform && !androidExportsDir;
+  const buildDefaultOutput = useCallback((apk: string) => {
+    if (!apk) return "";
+    if (!androidPlatform) return signedOutputPath(apk);
+    return androidExportsDir ? androidSignedOutputPath(apk, androidExportsDir) : "";
+  }, [androidExportsDir, androidPlatform]);
+
+  const applySelectedApk = useCallback((path: string) => {
+    setApkPath(path);
+    setOutputPath(buildDefaultOutput(path));
+    setOutputEdited(false);
+    setState("idle");
+    setError("");
+  }, [buildDefaultOutput]);
+
+  // APK 变更或 BuildInfo 晚到时补算默认输出；用户手动编辑后不再覆盖。
+  useEffect(() => {
+    if (!apkPath || outputEdited || taskLocked.current) return;
+    setOutputPath(buildDefaultOutput(apkPath));
+  }, [apkPath, buildDefaultOutput, outputEdited]);
 
   useEffect(() => {
     const unlisten = onTauriEvent<TaskSnapshot>("task-state", (payload) => {
@@ -61,10 +86,7 @@ export function useSignWorkflow({
         setDragActive(false);
         if (taskLocked.current) return;
         if (first && isApk(first)) {
-          setApkPath(first);
-          setOutputPath(signedOutputPath(first));
-          setState("idle");
-          setError("");
+          applySelectedApk(first);
         } else if (first) {
           const message = t(locale, "onlyApk");
           setError(message);
@@ -77,25 +99,52 @@ export function useSignWorkflow({
     return () => {
       void unlisten.then((items) => items.forEach((fn) => fn()));
     };
-  }, [active, locale]);
+  }, [active, applySelectedApk, locale]);
 
   const browseApk = useCallback(async () => {
     if (taskLocked.current) return;
-    const path = await openFileDialog("APK", ["apk"]);
-    if (path) {
-      setApkPath(path);
-      setOutputPath(signedOutputPath(path));
-      setState("idle");
-      setError("");
+    try {
+      const path = await openFileDialog("APK", ["apk"]);
+      if (path) {
+        applySelectedApk(path);
+      }
+    } catch (err) {
+      // Android 导入失败或桌面选择器异常时明确提示，避免点击后无响应。
+      const message = `${t(locale, "fileImportFailed")}：${String(err)}`;
+      setError(message);
+      notifyError(message);
+    }
+  }, [applySelectedApk, locale]);
+
+  const updateOutputPath = useCallback((path: string) => {
+    if (!taskLocked.current) {
+      setOutputEdited(true);
+      setOutputPath(path);
     }
   }, []);
 
-  const updateOutputPath = useCallback((path: string) => {
-    if (!taskLocked.current) setOutputPath(path);
-  }, []);
+  // Android：相对文件名落到导出目录、空值回退默认名；桌面保持用户输入的原始路径。
+  const androidOutput = useMemo(
+    () => (androidPlatform ? resolveAndroidSignOutput(outputPath, apkPath, androidExportsDir) : null),
+    [androidExportsDir, androidPlatform, apkPath, outputPath],
+  );
+  const resolvedOutputPath = androidOutput ? androidOutput.path : outputPath;
+  const outputError = (() => {
+    if (!androidPlatform || !apkPath || !androidOutput) return "";
+    if (androidOutput.error === "missing_dir") return t(locale, "exportDirectoryUnavailable");
+    if (androidOutput.error === "invalid") return t(locale, "outputFilenameInvalid");
+    return "";
+  })();
 
   const sign = useCallback(async () => {
     if (!apkPath || !certificate || taskLocked.current || sharing.isPending()) {
+      return;
+    }
+    // Android 必须在开始前确认实际输出路径，避免承诺写不到用户可见位置的结果。
+    if (outputError || (androidPlatform && !resolvedOutputPath)) {
+      const message = outputError || t(locale, "exportDirectoryUnavailable");
+      setError(message);
+      notifyError(message);
       return;
     }
     const sharingChoice = sharing.freeze();
@@ -120,12 +169,12 @@ export function useSignWorkflow({
       await api.signApk({
         taskId: taskId.current,
         apkPath,
-        outputPath: outputPath || null,
+        outputPath: resolvedOutputPath || null,
         apksignerPath: null,
         certificateId: certificate.id,
         sharing: sharingChoice,
       });
-      await api.deleteFile(`${outputPath}.idsig`).catch(() => undefined);
+      await api.deleteFile(`${resolvedOutputPath}.idsig`).catch(() => undefined);
       setState("done");
       notifySuccess(t(locale, "signDone"));
     } catch (err) {
@@ -134,11 +183,12 @@ export function useSignWorkflow({
       notifyError(message);
       setState("failed");
     }
-  }, [apkPath, buildInfo, certificate, locale, outputPath, sharing]);
+  }, [androidPlatform, apkPath, buildInfo, certificate, locale, outputError, resolvedOutputPath, sharing]);
 
   const reset = useCallback(() => {
     setApkPath("");
     setOutputPath("");
+    setOutputEdited(false);
     setState("idle");
     setError("");
     setCurrentStep("");
@@ -168,6 +218,10 @@ export function useSignWorkflow({
     sharing,
     apkPath,
     outputPath,
+    resolvedOutputPath,
+    outputError,
+    exportsDirectoryMissing,
+    isAndroid: androidPlatform,
     setOutputPath: updateOutputPath,
     state,
     error,

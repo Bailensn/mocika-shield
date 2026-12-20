@@ -3,6 +3,7 @@ import { logoSvg } from "@/components/app/branding";
 import { AppButton, SummaryRow } from "@/components/app/common";
 import { t, type Locale } from "@/lib/i18n";
 import { getJavaStatusText } from "@/lib/java";
+import { isAndroidPlatform } from "@/lib/platform";
 import type { BuildInfo } from "@/lib/tauri";
 
 type AppInfo = {
@@ -34,30 +35,52 @@ export function AboutInfoCard({
   runtimeInfoRefreshing: boolean;
   onRefreshRuntimeInfo: () => void;
 }) {
+  const isAndroid = isAndroidPlatform(buildInfo);
   const javaStatus = getJavaStatusText(locale, buildInfo);
 
   return (
     <div className="mx-auto flex w-full max-w-[620px] flex-col items-center text-center">
       <img src={logoSvg} alt="Mocika Shield" className="h-16 w-16 rounded-[18px] shadow-sm" />
-      <h1 className="mt-5 text-[30px] font-semibold tracking-normal">Mocika Shield</h1>
+      <h1 className="mt-5 text-[28px] font-semibold tracking-normal sm:text-[30px]">Mocika Shield</h1>
       <div className="mt-2 rounded-full border border-border/70 bg-muted/45 px-3 py-1 text-xs font-semibold text-muted-foreground">
         v{appInfo.version}
       </div>
 
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-xs text-muted-foreground">
-          {t(locale, "java")} {buildInfo?.java_version ?? t(locale, "unknown")}
-        </span>
-        <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-xs text-muted-foreground">
-          apktool {buildInfo?.apktool_version ?? t(locale, "unknown")}
-        </span>
-        <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-xs text-muted-foreground">
-          apksigner {buildInfo?.apksigner_version ?? t(locale, "unknown")}
-        </span>
+        {isAndroid ? (
+          <>
+            <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 text-xs text-muted-foreground">
+              {t(locale, "androidWebView")}
+            </span>
+            <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 text-xs text-muted-foreground">
+              {javaStatus || t(locale, "nativeTools")}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-xs text-muted-foreground">
+              {t(locale, "java")} {buildInfo?.java_version ?? t(locale, "unknown")}
+            </span>
+            <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-xs text-muted-foreground">
+              apktool {buildInfo?.apktool_version ?? t(locale, "unknown")}
+            </span>
+            <span className="rounded-full border border-border/70 bg-muted/35 px-3 py-1.5 font-mono text-xs text-muted-foreground">
+              apksigner {buildInfo?.apksigner_version ?? t(locale, "unknown")}
+            </span>
+          </>
+        )}
       </div>
 
       <div className="mt-8 w-full max-w-[460px] border-y border-border/60 py-2 text-left">
-        <SummaryRow label={t(locale, "java")} value={javaStatus || t(locale, "unknown")} muted={!javaStatus} />
+        {isAndroid ? (
+          <>
+            <SummaryRow label={t(locale, "platform")} value={t(locale, "androidWebView")} />
+            <div className="border-t border-border/60" />
+            <SummaryRow label={t(locale, "nativeTools")} value={javaStatus || t(locale, "unknown")} muted={!javaStatus} />
+          </>
+        ) : (
+          <SummaryRow label={t(locale, "java")} value={javaStatus || t(locale, "unknown")} muted={!javaStatus} />
+        )}
         <div className="border-t border-border/60" />
         <SummaryRow label="Git" value={appInfo.git_hash || t(locale, "unknown")} muted={!appInfo.git_hash} />
         <div className="border-t border-border/60" />
@@ -67,12 +90,15 @@ export function AboutInfoCard({
           muted={!appInfo.build_date}
         />
       </div>
+      {isAndroid && <p className="mt-3 max-w-[460px] text-xs leading-5 text-muted-foreground">{t(locale, "androidAboutHint")}</p>}
 
       <div className="mt-6 flex flex-col items-center gap-3">
-        <div className="flex flex-wrap justify-center gap-3">
+        <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
           <AppButton variant="secondary" onClick={onRefreshRuntimeInfo} disabled={runtimeInfoRefreshing}>
             {runtimeInfoRefreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-            {runtimeInfoRefreshing ? t(locale, "checkingEnvironment") : t(locale, "refreshEnvironment")}
+            {runtimeInfoRefreshing
+              ? t(locale, isAndroid ? "refreshingRuntimeInfo" : "checkingEnvironment")
+              : t(locale, isAndroid ? "refreshRuntimeInfo" : "refreshEnvironment")}
           </AppButton>
           <AppButton variant="secondary" onClick={onCheckUpdate} disabled={checking}>
             {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}

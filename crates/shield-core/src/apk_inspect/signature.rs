@@ -1,12 +1,13 @@
 //! APK 内容签名证书读取；只返回单签名指纹，不承担签名输出或任务提交。
-#[cfg(not(windows))]
+#[cfg(any(test, not(feature = "native-tools")))]
+use crate::utils::find_apksigner;
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use crate::utils::{find_java, java_command};
 use crate::{
     diagnostic::{Diagnostic, FailureCode, ToolName},
-    utils::find_apksigner,
     JavaToolContext,
 };
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use anyhow::Context;
 use anyhow::Result;
 use std::path::Path;
@@ -15,7 +16,13 @@ pub fn extract_apk_cert_fingerprint(
     apk_path: &Path,
     apksigner_path: Option<&Path>,
 ) -> Result<String> {
-    #[cfg(windows)]
+    // 启用 native-tools 时由纯 Rust 验签读取证书；apksigner_path 仅为兼容既有调用方保留。
+    #[cfg(feature = "native-tools")]
+    {
+        let _ = apksigner_path;
+        crate::native::inspect::extract_apk_cert_fingerprint(apk_path)
+    }
+    #[cfg(all(not(feature = "native-tools"), windows))]
     {
         let signer = selected_signer(apksigner_path)?;
         let session = crate::java_adapter::LocalSession::temporary()?;
@@ -27,11 +34,13 @@ pub fn extract_apk_cert_fingerprint(
         );
         session.finish(result)
     }
-    #[cfg(not(windows))]
-    legacy_fingerprint(apk_path, apksigner_path)
+    #[cfg(all(not(feature = "native-tools"), not(windows)))]
+    {
+        legacy_fingerprint(apk_path, apksigner_path)
+    }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, not(feature = "native-tools")), test))]
 pub(super) fn selected_signer(custom: Option<&Path>) -> Result<std::path::PathBuf> {
     let path = match custom {
         Some(path) => path.to_path_buf(),
@@ -44,7 +53,7 @@ pub(super) fn selected_signer(custom: Option<&Path>) -> Result<std::path::PathBu
     Ok(crate::utils::strip_unc_prefix(&std::path::absolute(path)?))
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 fn legacy_fingerprint(apk_path: &Path, apksigner_path: Option<&Path>) -> Result<String> {
     let signer = match apksigner_path {
         Some(path) if path.exists() => path.to_path_buf(),

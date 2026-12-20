@@ -84,13 +84,26 @@ pub fn protect_apk(
     on_progress: impl Fn(ProgressEvent) + Send + 'static,
     cancel: Arc<AtomicBool>,
 ) -> std::result::Result<(), ShieldError> {
-    #[cfg(windows)]
-    return protect_default(opts, on_progress, cancel);
-    #[cfg(not(windows))]
-    run(opts, None, on_progress, cancel)
+    // 启用 native-tools 时由纯 Rust 原生加固链接管；桌面默认构建继续走原有 Java 链路。
+    #[cfg(feature = "native-tools")]
+    {
+        return crate::native::protect::protect_apk(opts, on_progress, cancel);
+    }
+    #[cfg(not(feature = "native-tools"))]
+    {
+        #[cfg(windows)]
+        {
+            return protect_default(opts, on_progress, cancel);
+        }
+        #[cfg(not(windows))]
+        {
+            run(opts, None, on_progress, cancel)
+        }
+    }
 }
 
 #[cfg(any(windows, test))]
+#[cfg_attr(feature = "native-tools", allow(dead_code))]
 fn protect_default(
     opts: &ProtectOptions,
     on_progress: impl Fn(ProgressEvent) + Send + 'static,
@@ -298,18 +311,18 @@ fn run(
     Ok(())
 }
 
-fn check_input(path: &std::path::Path) -> Result<(), ShieldError> {
+pub(crate) fn check_input(path: &std::path::Path) -> Result<(), ShieldError> {
     if !path.exists() {
         return Err(ShieldError::FileNotFound(path.display().to_string()));
     }
     Ok(())
 }
 
-fn missing_tool(error: anyhow::Error) -> ShieldError {
+pub(crate) fn missing_tool(error: anyhow::Error) -> ShieldError {
     diagnosed(error, FailureCode::ToolNotFound)
 }
 
-fn diagnosed(error: anyhow::Error, fallback: FailureCode) -> ShieldError {
+pub(crate) fn diagnosed(error: anyhow::Error, fallback: FailureCode) -> ShieldError {
     ShieldError::from(
         Diagnostic::from_error(&error)
             .or_code(fallback)
@@ -317,12 +330,12 @@ fn diagnosed(error: anyhow::Error, fallback: FailureCode) -> ShieldError {
     )
 }
 
-fn preflight(error: anyhow::Error) -> ShieldError {
+pub(crate) fn preflight(error: anyhow::Error) -> ShieldError {
     let diagnostic = Diagnostic::from_error(&error);
     ShieldError::from(diagnostic.attach_preflight(error))
 }
 
-fn native_library_packaging(policy: NativeLibPackagingPolicy) -> NativeLibraryPackaging {
+pub(crate) fn native_library_packaging(policy: NativeLibPackagingPolicy) -> NativeLibraryPackaging {
     match policy {
         NativeLibPackagingPolicy::Disabled => NativeLibraryPackaging::Store,
         NativeLibPackagingPolicy::Enabled | NativeLibPackagingPolicy::Unspecified => {
@@ -331,7 +344,7 @@ fn native_library_packaging(policy: NativeLibPackagingPolicy) -> NativeLibraryPa
     }
 }
 
-fn validate_apk_eligibility(outcome: &ApkCheckOutcome) -> anyhow::Result<()> {
+pub(crate) fn validate_apk_eligibility(outcome: &ApkCheckOutcome) -> anyhow::Result<()> {
     if outcome.already_protected {
         anyhow::bail!("该 APK 已经加固，禁止重复加固。请使用原始未加固 APK")
     }
@@ -341,7 +354,7 @@ fn validate_apk_eligibility(outcome: &ApkCheckOutcome) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn validate_output_certificate(
+pub(crate) fn validate_output_certificate(
     input_fingerprint: &str,
     expected_output_fingerprint: Option<&str>,
 ) -> anyhow::Result<()> {
@@ -356,7 +369,7 @@ fn validate_output_certificate(
     Ok(())
 }
 
-fn emit_progress<F>(
+pub(crate) fn emit_progress<F>(
     on_progress: &F,
     cancel: &Arc<AtomicBool>,
     step: ProgressStep,
@@ -373,7 +386,7 @@ where
     Ok(())
 }
 
-fn check_cancel(cancel: &Arc<AtomicBool>) -> std::result::Result<(), ShieldError> {
+pub(crate) fn check_cancel(cancel: &Arc<AtomicBool>) -> std::result::Result<(), ShieldError> {
     if cancel.load(Ordering::Relaxed) {
         return Err(ShieldError::Cancelled);
     }

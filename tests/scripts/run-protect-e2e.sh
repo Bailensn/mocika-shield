@@ -18,7 +18,11 @@ test -f "$ROOT/shield-stub/build/outputs/resources/resources.zip" || {
 }
 
 "$ROOT/shield-stub/gradlew" -p "$FIXTURE" :app:assembleRelease --no-daemon
-cargo build --release -p shield-cli --manifest-path "$ROOT/Cargo.toml"
+CLI_BUILD_ARGS=(--release -p shield-cli --manifest-path "$ROOT/Cargo.toml")
+if [[ -n "${CLI_FEATURES:-}" ]]; then
+  CLI_BUILD_ARGS+=(--features "$CLI_FEATURES")
+fi
+cargo build "${CLI_BUILD_ARGS[@]}"
 
 BASE_UNSIGNED="$FIXTURE/app/build/outputs/apk/release/app-release-unsigned.apk"
 UNSIGNED="$WORK/input-multidex-unsigned.apk"
@@ -205,6 +209,13 @@ if [[ "${RUN_DEVICE_TEST:-0}" == "1" ]]; then
     verify_launch "同签名覆盖安装加固包首次启动"
     verify_launch "加固包缓存命中后二次启动"
   fi
+fi
+
+if [[ -n "${SHIELD_E2E_ARTIFACT_DIR:-}" ]]; then
+  mkdir -p "$SHIELD_E2E_ARTIFACT_DIR"
+  cp "$SIGNED" "$SHIELD_E2E_ARTIFACT_DIR/smoke-baseline-signed.apk"
+  cp "$FINAL" "$SHIELD_E2E_ARTIFACT_DIR/smoke-protected-signed.apk"
+  echo "已导出设备运行冒烟 APK：$SHIELD_E2E_ARTIFACT_DIR"
 fi
 
 echo "端到端加固回归测试通过"

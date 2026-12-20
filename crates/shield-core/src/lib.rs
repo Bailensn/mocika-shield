@@ -13,6 +13,8 @@ mod java_process;
 mod java_tools;
 pub mod keytool;
 mod mshd;
+#[cfg(feature = "native-tools")]
+pub(crate) mod native;
 mod preflight;
 mod protect;
 mod protect_api;
@@ -24,6 +26,11 @@ pub mod utils;
 #[cfg(windows)]
 pub mod windows_private;
 pub mod zipalign;
+
+/// 编译时是否启用纯 Rust 原生工具链；Android 构建启用，桌面默认关闭。
+pub const fn native_tools_enabled() -> bool {
+    cfg!(feature = "native-tools")
+}
 
 pub use apk_inspect::{
     check_apk, check_apk_with_context, extract_apk_cert_fingerprint,

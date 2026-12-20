@@ -68,7 +68,7 @@ pub(super) fn run(
     run_prepared(opts, adapter, on_progress)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, not(feature = "native-tools")), test))]
 pub(crate) fn run_default(
     opts: &SignOptions,
     mut on_progress: impl FnMut(SigningProgressStep) -> std::result::Result<(), String>,

@@ -89,9 +89,9 @@ function CertificateModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6">
-      <section className="app-panel w-full max-w-2xl overflow-hidden">
-        <header className="flex items-start justify-between gap-4 border-b px-6 py-5">
+    <div className="app-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/45">
+      <section className="app-panel app-modal-shell w-full max-w-2xl overflow-hidden">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0">
             <h2 className="text-[18px] font-semibold tracking-normal">{title}</h2>
           </div>
@@ -104,7 +104,7 @@ function CertificateModal({
             <X className="h-4 w-4" />
           </button>
         </header>
-        <div className="max-h-[min(78vh,820px)] overflow-auto px-6 py-5 scrollbar-none">{children}</div>
+        <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:max-h-[min(78vh,820px)] sm:flex-none sm:overflow-auto sm:px-6 sm:py-5">{children}</div>
       </section>
     </div>
   );
@@ -254,16 +254,21 @@ export function CertificatesPage({
   }
 
   async function browseImportKeystore() {
-    const path = await openFileDialog("Keystore", ["jks", "keystore", "p12", "pfx", "bks"]);
-    if (!path) return;
-    const fileName = basename(path);
-    setImportDraft((old) => ({
-      ...old,
-      keystore_path: path,
-      ks_type: path.toLowerCase().endsWith(".p12") || path.toLowerCase().endsWith(".pfx") ? "PKCS12" : "JKS",
-      name: old.name.trim() ? old.name : stripKeystoreExtension(fileName),
-      managed_file_name: old.managed_file_name?.trim() ? old.managed_file_name : fileName,
-    }));
+    try {
+      // Android 上由 openFileDialog 自动把 content:// 导入为应用私有目录中的稳定路径。
+      const path = await openFileDialog("Keystore", ["jks", "keystore", "p12", "pfx", "bks"], undefined, "keystore");
+      if (!path) return;
+      const fileName = basename(path);
+      setImportDraft((old) => ({
+        ...old,
+        keystore_path: path,
+        ks_type: path.toLowerCase().endsWith(".p12") || path.toLowerCase().endsWith(".pfx") ? "PKCS12" : "JKS",
+        name: old.name.trim() ? old.name : stripKeystoreExtension(fileName),
+        managed_file_name: old.managed_file_name?.trim() ? old.managed_file_name : fileName,
+      }));
+    } catch (err) {
+      showModalError(`${t(locale, "fileImportFailed")}：${String(err)}`);
+    }
   }
 
   async function detectAliases() {
@@ -414,11 +419,11 @@ export function CertificatesPage({
         : t(locale, "editConfig");
 
   return (
-    <section className="min-h-full px-8 py-8">
+    <section className="min-h-full px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
       <div className="mx-auto flex max-w-[1040px] flex-col gap-5">
-        <header className="flex items-center justify-between gap-4">
-          <h1 className="text-[26px] font-semibold tracking-normal">{t(locale, "certificatesTitle")}</h1>
-          <div className="flex gap-2">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-[22px] font-semibold tracking-normal sm:text-[26px]">{t(locale, "certificatesTitle")}</h1>
+          <div className="flex flex-wrap gap-2">
             <AppButton variant="secondary" onClick={openImportModal}>
               <FolderOpen className="h-4 w-4" />
               {t(locale, "importCertificate")}
@@ -439,7 +444,7 @@ export function CertificatesPage({
               {t(locale, "loadingCertificates")}
             </div>
           ) : certificates.length === 0 ? (
-            <div className="flex min-h-[320px] items-center justify-center p-10 text-center text-muted-foreground">
+            <div className="flex min-h-[240px] items-center justify-center p-6 text-center text-muted-foreground sm:min-h-[320px] sm:p-10">
               {error || t(locale, "noCertificates")}
             </div>
           ) : (
@@ -449,29 +454,29 @@ export function CertificatesPage({
                 return (
                   <div
                     key={item.id}
-                    className={`px-5 py-4 transition-colors ${active ? "bg-primary/7" : ""}`}
+                    className={`px-4 py-3 transition-colors sm:px-5 sm:py-4 ${active ? "bg-primary/7" : ""}`}
                     onClick={() => setSelectedId(item.id)}
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <div className="truncate text-[15px] font-semibold">{item.name}</div>
                           {item.is_default ? (
-                            <span className="inline-flex h-5 items-center rounded-full bg-primary/10 px-2 text-[11px] font-semibold text-primary">
+                            <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-primary/10 px-2 text-[11px] font-semibold text-primary">
                               默认
                             </span>
                           ) : null}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
-                          <span>Alias: {item.key_alias || "-"}</span>
-                          <span>{basename(item.keystore_path)}</span>
+                          <span className="break-all">Alias: {item.key_alias || "-"}</span>
+                          <span className="break-all">{basename(item.keystore_path)}</span>
                           <span>{item.ks_type}</span>
                           <span>{item.source_type === "managed" ? t(locale, "managedSource") : t(locale, "externalSource")}</span>
                         </div>
                       </div>
 
                       {active ? (
-                        <div className="flex shrink-0 items-center gap-1">
+                        <div className="ml-auto flex shrink-0 items-center gap-1">
                           {!item.is_default ? (
                             <button
                               type="button"
@@ -512,7 +517,7 @@ export function CertificatesPage({
                           </button>
                         </div>
                       ) : (
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center text-muted-foreground/50">
+                        <div className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center text-muted-foreground/50">
                           <MoreHorizontal className="h-4 w-4" />
                         </div>
                       )}
@@ -547,17 +552,17 @@ export function CertificatesPage({
                   </Field>
                 </div>
                 <Field label={t(locale, "keystore")}>
-                  <div className="grid grid-cols-[minmax(0,1fr)_108px] gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_108px]">
                     <TextInput value={importDraft.keystore_path} onChange={(e) => setImportDraft((old) => ({ ...old, keystore_path: e.target.value }))} />
-                    <AppButton variant="secondary" onClick={() => void browseImportKeystore()}>
+                    <AppButton variant="secondary" className="w-full sm:w-auto" onClick={() => void browseImportKeystore()}>
                       {t(locale, "browse")}...
                     </AppButton>
                   </div>
                 </Field>
                 <Field label={t(locale, "keyAlias")}>
-                  <div className="grid grid-cols-[minmax(0,1fr)_132px] gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_132px]">
                     <TextInput value={importDraft.key_alias} onChange={(e) => setImportDraft((old) => ({ ...old, key_alias: e.target.value }))} />
-                    <AppButton variant="secondary" disabled={detectingAlias || !runtimeInfoLoaded} onClick={() => void detectAliases()}>
+                    <AppButton variant="secondary" className="w-full sm:w-auto" disabled={detectingAlias || !runtimeInfoLoaded} onClick={() => void detectAliases()}>
                       {detectingAlias ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                       {!runtimeInfoLoaded ? t(locale, "checkingEnvironment") : t(locale, "detectAlias")}
                     </AppButton>
@@ -700,12 +705,12 @@ export function CertificatesPage({
 
           {modalError ? <StatusMessage kind="error">{modalError}</StatusMessage> : null}
 
-          <div className="flex items-center justify-between gap-3 border-t pt-4">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+            <div className="w-full sm:w-auto">
               {modalMode === "import" ? (
                 <AppButton
                   variant="secondary"
-                  className="min-w-[136px]"
+                  className="w-full sm:w-auto sm:min-w-[136px]"
                   disabled={verifying || !runtimeInfoLoaded}
                   onClick={() => void validateImportDraft()}
                 >
@@ -715,23 +720,23 @@ export function CertificatesPage({
               ) : null}
             </div>
 
-            <div className="flex items-center gap-3">
-              <AppButton variant="secondary" className="min-w-[96px]" onClick={() => setModalOpen(false)}>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
+              <AppButton variant="secondary" className="min-w-0 grow sm:min-w-[96px] sm:flex-none" onClick={() => setModalOpen(false)}>
                 {t(locale, "cancel")}
               </AppButton>
 
               {modalMode === "import" ? (
-                <AppButton className="min-w-[136px]" disabled={saving} onClick={() => void saveImportDraft()}>
+                <AppButton className="min-w-0 grow sm:min-w-[136px] sm:flex-none" disabled={saving} onClick={() => void saveImportDraft()}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   {modalSaved ? t(locale, "saved") : t(locale, "save")}
                 </AppButton>
               ) : modalMode === "create" ? (
-                <AppButton className="min-w-[136px]" disabled={saving || !runtimeInfoLoaded} onClick={() => void saveCreateDraft()}>
+                <AppButton className="min-w-0 grow sm:min-w-[136px] sm:flex-none" disabled={saving || !runtimeInfoLoaded} onClick={() => void saveCreateDraft()}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   {!runtimeInfoLoaded ? t(locale, "checkingEnvironment") : modalSaved ? t(locale, "saved") : t(locale, "createCertificate")}
                 </AppButton>
               ) : (
-                <AppButton className="min-w-[136px]" disabled={saving} onClick={() => void saveEditDraft()}>
+                <AppButton className="min-w-0 grow sm:min-w-[136px] sm:flex-none" disabled={saving} onClick={() => void saveEditDraft()}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   {modalSaved ? t(locale, "saved") : t(locale, "save")}
                 </AppButton>

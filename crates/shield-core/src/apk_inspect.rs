@@ -4,7 +4,7 @@ use std::io;
 use std::io::Read;
 use std::path::Path;
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 use crate::utils::{find_apksigner, find_java, java_command};
 mod signature;
 pub use signature::{extract_apk_cert_fingerprint, extract_apk_cert_fingerprint_with_context};
@@ -17,13 +17,23 @@ pub struct ApkCheckOutcome {
 }
 
 pub fn check_apk(path: &Path, apksigner_path: Option<&Path>) -> Result<ApkCheckOutcome> {
-    #[cfg(windows)]
-    return check_apk_default(path, apksigner_path);
-    #[cfg(not(windows))]
-    legacy_check(path, apksigner_path)
+    // 启用 native-tools 时由纯 Rust 验签接管；apksigner_path 参数仅为兼容既有调用方保留。
+    #[cfg(feature = "native-tools")]
+    {
+        let _ = apksigner_path;
+        crate::native::inspect::check_apk(path)
+    }
+    #[cfg(all(not(feature = "native-tools"), windows))]
+    {
+        check_apk_default(path, apksigner_path)
+    }
+    #[cfg(all(not(feature = "native-tools"), not(windows)))]
+    {
+        legacy_check(path, apksigner_path)
+    }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 fn legacy_check(path: &Path, apksigner_path: Option<&Path>) -> Result<ApkCheckOutcome> {
     let (already_protected, native_abis) = inspect_archive(path)?;
     Ok(ApkCheckOutcome {
@@ -33,7 +43,7 @@ fn legacy_check(path: &Path, apksigner_path: Option<&Path>) -> Result<ApkCheckOu
     })
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, not(feature = "native-tools")), test))]
 pub(crate) fn check_apk_default(
     path: &Path,
     apksigner_path: Option<&Path>,
@@ -86,7 +96,7 @@ pub fn check_apk_with_context(
     })
 }
 
-fn inspect_archive(path: &Path) -> Result<(bool, Vec<String>)> {
+pub(crate) fn inspect_archive(path: &Path) -> Result<(bool, Vec<String>)> {
     let file = fs::File::open(path)
         .map_err(|err| anyhow::anyhow!("{}", classify_apk_open_error(path, &err)))?;
     let mut archive = zip::ZipArchive::new(file)
@@ -171,7 +181,7 @@ pub fn normalize_fingerprint(fp: &str) -> String {
     fp.to_uppercase().replace([':', ' '], "")
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 fn check_apk_signed(apk_path: &Path, apksigner_path: Option<&Path>) -> Result<bool> {
     let signer = apksigner_path
         .map(Path::to_path_buf)
@@ -218,7 +228,7 @@ fn check_apk_signed(apk_path: &Path, apksigner_path: Option<&Path>) -> Result<bo
     Ok(false)
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "native-tools")))]
 fn has_v2_v3_signature(apk_path: &Path) -> bool {
     use std::io::{Read, Seek, SeekFrom};
 

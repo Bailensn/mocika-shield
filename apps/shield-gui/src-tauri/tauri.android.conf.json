@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mocika Shield",
+  "identifier": "dev.mocika.shield",
+  "bundle": {
+    "android": {
+      "minSdkVersion": 28
+    },
+    "resources": {
+      "../../../tools/apktool_3.0.1.jar": null,
+      "../../../tools/apksigner.jar": null,
+      "../../../tools/java-adapter/build/java-adapter.jar": null,
+      "../../../shield-stub/build/outputs/resources/resources-api19.zip": null
+    }
+  }
+}

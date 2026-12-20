@@ -12,6 +12,7 @@ import {
 import { t, tf, type Locale } from "@/lib/i18n";
 import { getProtectJavaError } from "@/lib/java";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { effectiveProtectRuntimeMode, isAndroidPlatform } from "@/lib/platform";
 import {
   api,
   onTauriEvent,
@@ -69,12 +70,20 @@ export function useProtectWorkflow({
   const autoSignReady = Boolean(activeCertificate);
   const autoSignCertificateId = activeCertificate?.id ?? null;
 
-  const outputDirectory = outputDirectoryMode === "fixed" && fixedOutputDirectory
-    ? fixedOutputDirectory
-    : dirname(input);
+  // Android 输出固定写入应用导出目录，忽略桌面端 source/fixed 持久化值。
+  const androidPlatform = isAndroidPlatform(buildInfo);
+  const androidExportsDir = androidPlatform ? (buildInfo?.exports_dir ?? "").trim() : "";
+  const exportsDirectoryMissing = androidPlatform && !androidExportsDir;
+  // Android 应用最低支持 SDK 28，仅提供标准运行时；旧配置里的 android_api19 在 Android 上不生效。
+  const effectiveRuntimeMode = effectiveProtectRuntimeMode(androidPlatform, runtimeMode);
+  const outputDirectory = androidPlatform
+    ? androidExportsDir
+    : outputDirectoryMode === "fixed" && fixedOutputDirectory
+      ? fixedOutputDirectory
+      : dirname(input);
   const normalizedOutputFilename = normalizeApkFilename(outputFilename);
   const output = useMemo(
-    () => input && normalizedOutputFilename ? joinPath(outputDirectory, normalizedOutputFilename) : "",
+    () => input && normalizedOutputFilename && outputDirectory ? joinPath(outputDirectory, normalizedOutputFilename) : "",
     [input, normalizedOutputFilename, outputDirectory],
   );
   const outputFilenameError = validateOutputFilename(outputFilename);
@@ -153,7 +162,7 @@ export function useProtectWorkflow({
       setPrecheck("");
       setPreflight(null);
       try {
-        const result = await api.checkApk(path, runtimeMode, autoSignCertificateId);
+        const result = await api.checkApk(path, effectiveRuntimeMode, autoSignCertificateId);
         if (request !== precheckRequest.current) {
           return;
         }
@@ -174,7 +183,7 @@ export function useProtectWorkflow({
         setState("idle");
       }
     },
-    [autoSignCertificateId, locale, runtimeMode],
+    [autoSignCertificateId, effectiveRuntimeMode, locale],
   );
 
   useEffect(() => {
@@ -222,15 +231,29 @@ export function useProtectWorkflow({
   }, [active, handleSelected]);
 
   const browse = useCallback(async () => {
-    const path = await openFileDialog("APK", ["apk"]);
-    if (path) {
-      handleSelected(path);
+    try {
+      const path = await openFileDialog("APK", ["apk"]);
+      if (path) {
+        handleSelected(path);
+      }
+    } catch (err) {
+      // Android 导入失败或桌面选择器异常时明确提示，避免点击后无响应。
+      const message = `${t(locale, "fileImportFailed")}：${String(err)}`;
+      setWarning(message);
+      notifyError(message);
     }
-  }, [handleSelected]);
+  }, [handleSelected, locale]);
 
   const start = useCallback(async () => {
+    if (exportsDirectoryMissing) {
+      const message = t(locale, "exportDirectoryUnavailable");
+      setError(message);
+      setWarning(message);
+      notifyError(message);
+      return;
+    }
     if (sharing.isPending()) return;
-    if (taskLocked.current || !preflight || !input || !output || precheck || preflight.verdict === "blocked" || outputFilenameError || (outputDirectoryMode === "fixed" && !fixedOutputDirectory)) {
+    if (taskLocked.current || !preflight || !input || !output || !outputDirectory || precheck || preflight.verdict === "blocked" || outputFilenameError || (!androidPlatform && outputDirectoryMode === "fixed" && !fixedOutputDirectory)) {
       return;
     }
     taskLocked.current = true;
@@ -280,7 +303,7 @@ export function useProtectWorkflow({
         taskId.current,
         input,
         unsignedOutput,
-        runtimeMode,
+        effectiveRuntimeMode,
         environmentPolicy,
         autoSignReady ? output : null,
         autoSignReady && certificate ? certificate.id : null,
@@ -301,7 +324,7 @@ export function useProtectWorkflow({
         setState("idle");
       }
     }
-  }, [autoSignReady, buildInfo, certificate, environmentPolicy, fixedOutputDirectory, input, locale, output, outputDirectory, outputDirectoryMode, outputFilenameError, precheck, preflight, runtimeMode, sharing]);
+  }, [androidPlatform, autoSignReady, buildInfo, certificate, effectiveRuntimeMode, environmentPolicy, exportsDirectoryMissing, fixedOutputDirectory, input, locale, output, outputDirectory, outputDirectoryMode, outputFilenameError, precheck, preflight, sharing]);
 
   const cancel = useCallback(async () => {
     await api.cancelProtect().catch(() => undefined);
@@ -321,6 +344,8 @@ export function useProtectWorkflow({
     setOutputFilename,
     outputFilenameError,
     outputDirectory,
+    exportsDirectoryMissing,
+    isAndroid: androidPlatform,
     outputDirectoryMode,
     setOutputDirectoryMode,
     fixedOutputDirectory,
@@ -331,7 +356,8 @@ export function useProtectWorkflow({
     error,
     precheck,
     preflight,
-    runtimeMode,
+    // 对外暴露实际生效的目标系统模式：Android 恒为标准运行时。
+    runtimeMode: effectiveRuntimeMode,
     setRuntimeMode,
     environmentPolicy,
     setEnvironmentPolicy,

@@ -4,9 +4,13 @@ version = "1.5.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 publish = false
-description = "Mocika Shield APK 加固工具桌面 GUI"
+description = "Mocika Shield APK 加固工具桌面与 Android GUI"
 default-run = "mocika-shield"
 build = "build.rs"
+
+[lib]
+name = "mocika_shield_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 serde_json = "1.0"
@@ -14,20 +18,31 @@ tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
 serde_json = "1.0"
 tauri = { version = "2.11.5", features = [] }
 tauri-plugin-dialog = "2.7.1"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 semver = "1"
-shield-core = { path = "../../../crates/shield-core" }
-shield-services = { path = "../../../crates/shield-services" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 which = "8"
 dunce = "1"
 toml = "0.8"
 uuid = { version = "1", features = ["v4"] }
 sha2 = { workspace = true }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+shield-core = { path = "../../../crates/shield-core" }
+shield-services = { path = "../../../crates/shield-services" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Android 使用系统 WebView、原生文件访问与不依赖 JVM 的 Rust 工具链；桌面默认不启用原生工具链。
+shield-core = { path = "../../../crates/shield-core", features = ["native-tools"] }
+jni = "0.21"
+shield-services = { path = "../../../crates/shield-services" }
+tauri-plugin-fs = "=2.5.1"
+tauri-plugin-opener = "=2.5.5"
 
 [dev-dependencies]
 tempfile = "3"

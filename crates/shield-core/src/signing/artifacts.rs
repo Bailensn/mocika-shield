@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-pub(super) struct Artifacts {
+pub(crate) struct Artifacts {
     directory: TempDir,
     output: PathBuf,
     v4: bool,
@@ -33,7 +33,7 @@ fn require_nonempty(path: &Path) -> Result<()> {
 }
 
 impl Artifacts {
-    pub(super) fn new(output: &Path, v4: bool) -> Result<Self> {
+    pub(crate) fn new(output: &Path, v4: bool) -> Result<Self> {
         existing_file(output)?;
         existing_file(&sidecar(output))?;
         let parent = output
@@ -51,11 +51,17 @@ impl Artifacts {
         })
     }
 
-    pub(super) fn staged_apk(&self) -> PathBuf {
+    pub(crate) fn staged_apk(&self) -> PathBuf {
         self.directory.path().join("signed.apk")
     }
 
-    pub(super) fn validate(&self) -> Result<()> {
+    /// V4 分离签名暂存路径；与原生产物同目录，由 `publish` 一并提交或回滚。
+    #[cfg(feature = "native-tools")]
+    pub(crate) fn staged_v4(&self) -> PathBuf {
+        sidecar(&self.staged_apk())
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
         require_nonempty(&self.staged_apk())?;
         if self.v4 {
             require_nonempty(&sidecar(&self.staged_apk()))?;
@@ -63,7 +69,7 @@ impl Artifacts {
         Ok(())
     }
 
-    pub(super) fn publish(self) -> Result<()> {
+    pub(crate) fn publish(self) -> Result<()> {
         self.publish_with(|from, to| fs::rename(from, to))
     }
 

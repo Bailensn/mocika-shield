@@ -24,10 +24,19 @@ pub struct CreatedKeystore {
 
 /// 兼容既有返回值；Windows 使用默认适配，其余平台保留原新建工具。
 pub fn generate_keystore_draft(output: &Path, options: &CreateKeystoreOptions<'_>) -> Result<()> {
-    #[cfg(windows)]
-    return create_keystore_draft(output, options).map(|_| ());
-    #[cfg(not(windows))]
-    super::generation::generate(output, options)
+    // 启用 native-tools 时由原生 RSA 密钥与自签证书生成接管；桌面默认构建继续使用 keytool。
+    #[cfg(feature = "native-tools")]
+    {
+        crate::native::keystore::generate_keystore(output, options)
+    }
+    #[cfg(all(not(feature = "native-tools"), windows))]
+    {
+        create_keystore_draft(output, options).map(|_| ())
+    }
+    #[cfg(all(not(feature = "native-tools"), not(windows)))]
+    {
+        super::generation::generate(output, options)
+    }
 }
 
 /// 普通同步适配入口，自动选择同包资源及本次 Java；结果包含核验后的实际 Alias。

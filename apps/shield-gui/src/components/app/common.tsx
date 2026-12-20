@@ -21,8 +21,9 @@ export function AppSidebarHeader({ locale }: { locale: Locale }) {
   const { state, toggleSidebar } = useSidebar();
   const collapsed = state === "collapsed";
 
+  // 移动端抽屉由顶部滑出，头部需额外避让状态栏/刘海；桌面端安全区为 0，保持原 92px 高度。
   return (
-    <SidebarHeader className="h-[92px] justify-center px-4 pb-3 pt-4 group-data-[collapsible=icon]:px-3">
+    <SidebarHeader className="app-sidebar-header min-h-[92px] justify-center px-4 pb-3 group-data-[collapsible=icon]:px-3">
       {collapsed ? (
         <button
           type="button"
@@ -63,14 +64,15 @@ export function AppButton({
   return (
     <button
       className={cn(
-        "inline-flex min-h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+        // 触屏设备上保持至少 40px 点击高度；桌面端仍为 36px。
+        "inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 sm:min-h-9",
         "whitespace-nowrap",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary/90",
         variant === "secondary" && "border bg-background text-foreground hover:bg-muted",
         variant === "ghost" && "text-muted-foreground hover:bg-muted hover:text-foreground",
         variant === "danger" && "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        size === "sm" && "min-h-8 px-3 text-xs",
+        size === "sm" && "min-h-9 px-3 text-xs sm:min-h-8",
         className,
       )}
       {...props}
@@ -120,7 +122,8 @@ export function StatusMessage({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm",
+        // 窄屏下操作按钮放不下时换到下一行，避免挤压错误/路径文本。
+        "flex flex-wrap items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm",
         kind === "info" && "border-primary/25 bg-primary/10 text-foreground",
         kind === "success" && "border-success/30 bg-success/10 text-foreground",
         kind === "warning" && "border-warning/35 bg-warning/10 text-foreground",
@@ -128,7 +131,7 @@ export function StatusMessage({
       )}
       role={kind === "error" ? "alert" : "status"}
     >
-      <div className="flex min-w-0 items-start gap-2">
+      <div className="flex min-w-[12rem] flex-1 items-start gap-2">
         {kind === "success" ? (
           <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
         ) : (
@@ -141,9 +144,9 @@ export function StatusMessage({
             )}
           />
         )}
-        <div className="min-w-0 break-words">{children}</div>
+        <div className="min-w-0 whitespace-pre-wrap break-words">{children}</div>
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -166,17 +169,17 @@ export function DropZone({
       type="button"
       onClick={onBrowse}
       className={cn(
-        "flex min-h-[260px] w-full flex-col items-center justify-center gap-4 rounded-[28px] border-2 border-dashed bg-transparent p-8 text-center transition-colors",
+        "flex min-h-[220px] w-full flex-col items-center justify-center gap-3 rounded-[24px] border-2 border-dashed bg-transparent p-5 text-center transition-colors sm:min-h-[260px] sm:gap-4 sm:rounded-[28px] sm:p-8",
         "border-border/80 hover:border-primary/70 hover:bg-primary/5",
         active && "border-primary bg-primary/10",
       )}
       aria-label={t(locale, "selectApk")}
     >
-      <span className="flex h-16 w-16 items-center justify-center rounded-[18px] bg-muted text-muted-foreground">
-        <Upload className="h-8 w-8" />
+      <span className="flex h-14 w-14 items-center justify-center rounded-[18px] bg-muted text-muted-foreground sm:h-16 sm:w-16">
+        <Upload className="h-7 w-7 sm:h-8 sm:w-8" />
       </span>
-      <span className="text-[19px] font-semibold">{title}</span>
-      <span className="text-[15px] font-medium text-muted-foreground">{subtitle}</span>
+      <span className="text-[17px] font-semibold sm:text-[19px]">{title}</span>
+      <span className="text-sm font-medium text-muted-foreground sm:text-[15px]">{subtitle}</span>
     </button>
   );
 }
@@ -207,7 +210,7 @@ export function SelectedApkCard({
             <div className="path-text mt-1">{path}</div>
           </div>
         </div>
-        <AppButton size="sm" variant="secondary" disabled={disabled} onClick={onChange}>
+        <AppButton size="sm" variant="secondary" className="shrink-0" disabled={disabled} onClick={onChange}>
           <FolderOpen className="h-4 w-4" />
           {t(locale, "changeApk")}
         </AppButton>
@@ -269,7 +272,7 @@ export function SettingsFieldRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid min-h-[72px] gap-4 border-b border-border/60 px-6 py-4 last:border-b-0 sm:grid-cols-[220px_minmax(0,1fr)] sm:items-center">
+    <div className="grid min-h-[72px] gap-3 border-b border-border/60 px-4 py-4 last:border-b-0 sm:grid-cols-[220px_minmax(0,1fr)] sm:items-center sm:gap-4 sm:px-6">
       <div className="min-w-0">
         <div className="text-[14px] font-semibold text-foreground">{label}</div>
         {hint && <div className="field-hint mt-1">{hint}</div>}
@@ -307,7 +310,7 @@ export function PillSegment<T extends string>({
 }) {
   return (
     <div
-      className="inline-grid min-h-10 rounded-[14px] border border-border/70 bg-muted/75 p-1 shadow-inner"
+      className="inline-grid min-h-10 w-full rounded-[14px] border border-border/70 bg-muted/75 p-1 shadow-inner sm:w-auto"
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((item) => {
@@ -317,7 +320,7 @@ export function PillSegment<T extends string>({
             key={item.value}
             type="button"
             className={cn(
-              "min-h-8 rounded-[10px] px-5 text-sm font-semibold transition-[background-color,color,box-shadow]",
+              "min-h-8 min-w-0 truncate rounded-[10px] px-2.5 text-[13px] font-semibold transition-[background-color,color,box-shadow] sm:px-5 sm:text-sm",
               active
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:bg-background/70 hover:text-foreground",
@@ -357,8 +360,8 @@ export function UpdateBanner({
     return null;
   }
   return (
-    <div className="border-b bg-primary/10 px-4 py-2 text-sm">
-      <div className="flex items-center justify-between gap-3">
+    <div className="border-b bg-primary/10 px-3 py-2 text-sm sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Download className="h-4 w-4 shrink-0 text-primary" />
           <span className="truncate">
@@ -402,8 +405,8 @@ export function MajorUpdateDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6">
-      <section className="app-panel w-full max-w-md p-6 text-center">
+    <div className="app-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/55">
+      <section className="app-panel max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto p-5 text-center sm:p-6">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-primary/12 text-primary">
           <Download className="h-6 w-6" />
         </div>
@@ -411,7 +414,7 @@ export function MajorUpdateDialog({
         <p className="mt-2 text-sm text-muted-foreground">
           {t(locale, "updateAvailable")} v{latestVersion}
         </p>
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           <AppButton
             onClick={() => {
               if (releaseUrl) {

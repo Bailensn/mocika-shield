@@ -25,6 +25,9 @@ export function ProtectConfigurationPanel({
   certificates,
   outputDirectoryMode,
   fixedOutputDirectory,
+  isAndroid = false,
+  exportsDirectory = "",
+  exportsDirectoryMissing = false,
   onRuntimeModeChange,
   onEnvironmentPolicyChange,
   onSignAfterProtectChange,
@@ -47,6 +50,10 @@ export function ProtectConfigurationPanel({
   certificates: CertificateRecord[];
   outputDirectoryMode: "source" | "fixed";
   fixedOutputDirectory: string;
+  /** Android 输出固定为应用导出目录，隐藏仅桌面适用的保存位置设置。 */
+  isAndroid?: boolean;
+  exportsDirectory?: string;
+  exportsDirectoryMissing?: boolean;
   onRuntimeModeChange: (value: RuntimeMode) => void;
   onEnvironmentPolicyChange: (value: EnvironmentPolicy) => void;
   onSignAfterProtectChange: (value: boolean) => void;
@@ -58,7 +65,7 @@ export function ProtectConfigurationPanel({
   onStart: () => void;
 }) {
   return (
-    <aside className="rounded-[14px] border bg-card p-5">
+    <aside className="min-w-0 rounded-[14px] border bg-card p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">{t(locale, "protectPlan")}</h2>
         <Sheet>
@@ -68,16 +75,24 @@ export function ProtectConfigurationPanel({
               {t(locale, "modifySettings")}
             </AppButton>
           </SheetTrigger>
-          <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+          <SheetContent className="app-sheet-safe w-full overflow-y-auto sm:max-w-md">
             <SheetHeader>
               <SheetTitle>{t(locale, "protectSettings")}</SheetTitle>
               <SheetDescription>{t(locale, "protectSettingsHint")}</SheetDescription>
             </SheetHeader>
             <div className="mt-7 space-y-6">
-              <SettingSelect label={t(locale, "targetSystem")} value={runtimeMode} onChange={(value) => onRuntimeModeChange(value as RuntimeMode)} hint={runtimeMode === "android_api19" ? t(locale, "runtimeAndroid44Hint") : t(locale, "runtimeStandardHint")} guidance={runtimeModeGuidance}>
-                <option value="standard">{t(locale, "runtimeStandard")}</option>
-                <option value="android_api19">{t(locale, "runtimeAndroid44")}</option>
-              </SettingSelect>
+              {isAndroid ? (
+                <div>
+                  <div className="field-label">{t(locale, "targetSystem")}</div>
+                  <div className="mt-2 rounded-xl border bg-muted/40 p-3 text-sm font-medium">{t(locale, "runtimeStandard")}</div>
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">{t(locale, "androidStandardRuntimeHint")}</p>
+                </div>
+              ) : (
+                <SettingSelect label={t(locale, "targetSystem")} value={runtimeMode} onChange={(value) => onRuntimeModeChange(value as RuntimeMode)} hint={runtimeMode === "android_api19" ? t(locale, "runtimeAndroid44Hint") : t(locale, "runtimeStandardHint")} guidance={runtimeModeGuidance}>
+                  <option value="standard">{t(locale, "runtimeStandard")}</option>
+                  <option value="android_api19">{t(locale, "runtimeAndroid44")}</option>
+                </SettingSelect>
+              )}
               <SettingSelect label={t(locale, "environmentPolicy")} value={environmentPolicy} onChange={(value) => onEnvironmentPolicyChange(value as EnvironmentPolicy)} hint={environmentPolicy === "strict" ? t(locale, "environmentStrictHint") : t(locale, "environmentCompatibleHint")}>
                 <option value="compatible">{t(locale, "environmentCompatible")}</option>
                 <option value="strict">{t(locale, "environmentStrict")}</option>
@@ -102,17 +117,27 @@ export function ProtectConfigurationPanel({
                   </div>
                 )}
               </div>
-              <SettingSelect label={t(locale, "saveLocation")} value={outputDirectoryMode} onChange={(value) => onOutputDirectoryModeChange(value as "source" | "fixed")}>
-                <option value="source">{t(locale, "sourceDirectory")}</option>
-                <option value="fixed">{t(locale, "fixedDirectory")}</option>
-              </SettingSelect>
-              {outputDirectoryMode === "fixed" && (
+              {isAndroid ? (
                 <div>
-                  <div className="path-text mb-2 rounded-xl border bg-muted/40 p-3">{fixedOutputDirectory || t(locale, "directoryNotSelected")}</div>
-                  <AppButton className="w-full" variant="secondary" onClick={onChooseDirectory}>
-                    <FolderOpen className="h-4 w-4" />{t(locale, "chooseDirectory")}
-                  </AppButton>
+                  <div className="field-label">{t(locale, "appExportDirectory")}</div>
+                  <div className="path-text mt-2 rounded-xl border bg-muted/40 p-3">{exportsDirectory || t(locale, "exportDirectoryUnavailable")}</div>
+                  {!exportsDirectoryMissing && <p className="mt-2 text-xs leading-5 text-muted-foreground">{t(locale, "androidExportHint")}</p>}
                 </div>
+              ) : (
+                <>
+                  <SettingSelect label={t(locale, "saveLocation")} value={outputDirectoryMode} onChange={(value) => onOutputDirectoryModeChange(value as "source" | "fixed")}>
+                    <option value="source">{t(locale, "sourceDirectory")}</option>
+                    <option value="fixed">{t(locale, "fixedDirectory")}</option>
+                  </SettingSelect>
+                  {outputDirectoryMode === "fixed" && (
+                    <div>
+                      <div className="path-text mb-2 rounded-xl border bg-muted/40 p-3">{fixedOutputDirectory || t(locale, "directoryNotSelected")}</div>
+                      <AppButton className="w-full" variant="secondary" onClick={onChooseDirectory}>
+                        <FolderOpen className="h-4 w-4" />{t(locale, "chooseDirectory")}
+                      </AppButton>
+                    </div>
+                  )}
+                </>
               )}
               <AppButton className="w-full" variant="ghost" onClick={onRestoreRecommended}>
                 {t(locale, "restoreRecommended")}
@@ -122,9 +147,18 @@ export function ProtectConfigurationPanel({
         </Sheet>
       </div>
       <dl className="mt-5 space-y-3 text-sm">
-        <Summary label={t(locale, "targetSystem")} value={runtimeMode === "android_api19" ? t(locale, "runtimeAndroid44") : t(locale, "runtimeStandard")} hint={runtimeMode === "android_api19" ? t(locale, "runtimeAndroid44Summary") : t(locale, "runtimeStandardSummary")} guidance={runtimeModeGuidance} />
+        {/* Android 固定标准运行时，不展示与 4.4 兼容模式相关的引导。 */}
+        <Summary
+          label={t(locale, "targetSystem")}
+          value={runtimeMode === "android_api19" ? t(locale, "runtimeAndroid44") : t(locale, "runtimeStandard")}
+          hint={isAndroid
+            ? t(locale, "androidStandardRuntimeHint")
+            : runtimeMode === "android_api19" ? t(locale, "runtimeAndroid44Summary") : t(locale, "runtimeStandardSummary")}
+          guidance={isAndroid ? undefined : runtimeModeGuidance}
+        />
         <Summary label={t(locale, "environmentPolicy")} value={environmentPolicy === "strict" ? t(locale, "environmentStrict") : t(locale, "environmentCompatible")} hint={environmentPolicy === "strict" ? t(locale, "environmentStrictSummary") : t(locale, "environmentCompatibleSummary")} />
         <Summary label={t(locale, "signAfterProtect")} value={signAfterProtect ? t(locale, "enabled") : t(locale, "disabled")} />
+        {isAndroid && <Summary label={t(locale, "saveLocation")} value={exportsDirectory ? t(locale, "appExportDirectory") : t(locale, "exportDirectoryUnavailable")} />}
       </dl>
       <div className="mt-4">{sharingControl}</div>
       <AppButton className="mt-3 w-full" disabled={startDisabled} onClick={onStart}>

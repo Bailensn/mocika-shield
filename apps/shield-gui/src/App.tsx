@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FolderKey, Info, LoaderCircle, PencilLine, Settings, ShieldCheck } from "lucide-react";
 import { Toaster } from "sonner";
 import { AppSidebarHeader, MajorUpdateDialog, UpdateBanner } from "@/components/app/common";
+import { AppMobileHeader } from "@/components/app/mobile-header";
 import { ErrorReportDialog } from "@/components/app/error-report-dialog";
 import {
   Sidebar,
@@ -16,12 +17,16 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar";
+import { useAndroidSafeAreaInsets } from "@/hooks/use-android-safe-area-insets";
 import { useAppConfigState, useAutoUpdateNotice } from "@/hooks/use-app-config";
 import { useAppliedThemeMode } from "@/hooks/use-applied-theme-mode";
 import { useCertificatesState } from "@/hooks/use-certificates";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useRuntimeInfo } from "@/hooks/use-runtime-info";
 import { t } from "@/lib/i18n";
+import { isAndroidPlatform } from "@/lib/platform";
 import { notifyError } from "@/lib/notify";
 import { api, onTauriEvent, type BuildInfo, type TaskKind, type TaskSnapshot } from "@/lib/tauri";
 import { AboutPage } from "@/pages/about-page";
@@ -83,6 +88,18 @@ export function App() {
 
   useAppliedThemeMode(themeMode);
 
+  const isMobile = useIsMobile();
+  const isAndroid = isAndroidPlatform(buildInfo);
+  // Android 原生安全区桥接：写入 --safe-area-inset-*，桌面端不调用。
+  useAndroidSafeAreaInsets(isAndroid);
+  const pageTitles: Record<Page, string> = {
+    protect: t(locale, "protectTitle"),
+    sign: t(locale, "signTitle"),
+    certificates: t(locale, "certificatesTitle"),
+    settings: t(locale, "settingsTitle"),
+    about: t(locale, "aboutTitle"),
+  };
+
   const primaryNavItems = [
     { key: "protect" as const, icon: ShieldCheck, label: t(locale, "navProtect") },
     { key: "sign" as const, icon: PencilLine, label: t(locale, "navSign") },
@@ -106,7 +123,7 @@ export function App() {
 
   return (
     <SidebarProvider>
-      <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground">
+      <div className="app-viewport app-safe-area flex w-full overflow-hidden bg-background text-foreground">
         <Sidebar
           collapsible="icon"
           className="border-r border-sidebar-border/80 bg-sidebar/95 backdrop-blur supports-[backdrop-filter]:bg-sidebar/88"
@@ -129,7 +146,7 @@ export function App() {
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>
-          <SidebarFooter className="gap-0 px-0 pb-5 pt-2 group-data-[collapsible=icon]:items-center">
+          <SidebarFooter className="app-sidebar-footer gap-0 px-0 pt-2 group-data-[collapsible=icon]:items-center">
             <div className="px-4 group-data-[collapsible=icon]:px-3">
               <SidebarSeparator className="mx-0 opacity-80" />
             </div>
@@ -147,13 +164,14 @@ export function App() {
         </Sidebar>
 
         <SidebarInset className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <AppMobileHeader locale={locale} title={pageTitles[page]} />
           <UpdateBanner
             locale={locale}
             updateInfo={updateInfo}
             onDismiss={() => void dismissUpdate(updateInfo?.latest_version ?? undefined)}
             onViewRelease={openRelease}
           />
-          <div className="scrollbar-none min-h-0 flex-1 overflow-auto">
+          <div className="scrollbar-none min-h-0 flex-1 overflow-auto overscroll-y-contain">
             <div className={page === "protect" ? undefined : "hidden"} aria-hidden={page !== "protect"}>
               <ProtectPage
                 active={page === "protect"}
@@ -219,9 +237,29 @@ export function App() {
         />
         <ErrorReportDialog telemetryEnabled={telemetryEnabled} />
         <Toaster
-          position="top-right"
+          position={isMobile ? "top-center" : "top-right"}
           richColors
           closeButton
+          offset={isMobile
+            ? {
+                // 移动端把轻提示放在顶部栏下方，避开菜单按钮与主要操作按钮。
+                top: "calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 4.25rem)",
+                left: "calc(var(--app-safe-left, env(safe-area-inset-left, 0px)) + 1rem)",
+                right: "calc(var(--app-safe-right, env(safe-area-inset-right, 0px)) + 1rem)",
+              }
+            : isAndroid
+              ? {
+                  top: "calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 1rem)",
+                  left: "calc(var(--app-safe-left, env(safe-area-inset-left, 0px)) + 1rem)",
+                  right: "calc(var(--app-safe-right, env(safe-area-inset-right, 0px)) + 1rem)",
+                }
+              : undefined}
+          mobileOffset={{
+            top: "calc(var(--app-safe-top, env(safe-area-inset-top, 0px)) + 4.25rem)",
+            bottom: "calc(var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)) + 1rem)",
+            left: "calc(var(--app-safe-left, env(safe-area-inset-left, 0px)) + 0.75rem)",
+            right: "calc(var(--app-safe-right, env(safe-area-inset-right, 0px)) + 0.75rem)",
+          }}
           toastOptions={{
             classNames: {
               toast: "font-sans",
@@ -256,6 +294,7 @@ function NavItem({
   running?: boolean;
 }) {
   const Icon = item.icon;
+  const { isMobile: sidebarIsMobile, setOpenMobile } = useSidebar();
 
   return (
     <SidebarMenuItem>
@@ -265,7 +304,13 @@ function NavItem({
         isActive={page === item.key}
         tooltip={item.label}
         className="h-12 rounded-[18px] px-3.5 text-[15px] font-medium shadow-none transition-[background-color,color,transform] duration-200 data-[active=true]:bg-sidebar-accent data-[active=true]:shadow-sm group-data-[collapsible=icon]:!mx-auto group-data-[collapsible=icon]:!size-12 group-data-[collapsible=icon]:!justify-center group-data-[collapsible=icon]:!gap-0 group-data-[collapsible=icon]:!p-0"
-        onClick={onSelect}
+        onClick={() => {
+          onSelect();
+          // 移动端选择页面后自动收起抽屉，桌面端行为不变。
+          if (sidebarIsMobile) {
+            setOpenMobile(false);
+          }
+        }}
       >
         <Icon className="h-[22px] w-[22px] shrink-0" />
         <span className="min-w-0 flex-1 truncate transition-[opacity,transform,width] duration-200 group-data-[collapsible=icon]:hidden">
