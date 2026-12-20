@@ -8,7 +8,7 @@
 
 在本机完成 Android APK 加固、签名和证书管理。通过 DEX 加密、签名绑定与基础运行时保护，提高静态分析、篡改和非法重签成本，不承诺无法脱壳或逆向。
 
-推荐使用 Windows、macOS、Linux 桌面 GUI，支持中英文界面；从 1.5.0 起同时提供 CLI／MCP，方便自动化接入。
+推荐使用 Windows、macOS、Linux 桌面 GUI，支持中英文界面；从 1.5.0 起同时提供 CLI／MCP，方便自动化接入。Android 端另提供 Jetpack Compose 原生应用，可直接在设备上加固、签名与管理证书。
 
 > 仅用于保护你拥有合法权利的 Android 应用，请勿用于绕过第三方保护或其他未授权场景。
 
@@ -19,6 +19,7 @@
 - **加固签名一体化**：证书导入、新建与管理，加固后自动签名，也支持独立签名。
 - **省去重复配置**：记住常用加固选项和加固页证书选择，可调整输出目录与文件名，任务开始后固定本次配置。
 - **安装与系统兼容**：处理 APK ZIP 对齐及常见 Native 库兼容问题；标准模式与 Android 4.4 工控模式分开选择。
+- **Android 原生应用**：Jetpack Compose 界面 + 纯 Rust 工具链，设备上无需 Java／Android SDK；按 `arm64-v8a` 与 `x86_64` 分别构建发布包。
 - **诊断与反馈**：提供脱敏诊断摘要，失败时可预览并确认发送安全错误报告；APK 和签名材料始终在本机处理。
 
 ## 下载与快速开始
@@ -33,7 +34,7 @@
 
 Windows 桌面版不支持 Windows 7、8 或 8.1；请升级至 Windows 10 或更高版本。这是电脑端运行要求，与加固后 APK 的 Android 兼容范围无关。
 
-使用前安装 **完整 JDK 8 或更高版本**，确保 `java`、`keytool` 可用；使用桌面发布包无需自行安装 Android SDK。安装包尚未进行商业代码签名或 macOS 公证，仅从可信发布地址下载。
+使用桌面版前安装 **完整 JDK 8 或更高版本**，确保 `java`、`keytool` 可用；使用桌面发布包无需自行安装 Android SDK。安装包尚未进行商业代码签名或 macOS 公证，仅从可信发布地址下载。Android 应用无需 Java，最低支持 Android 9（API 28）。
 
 1. 在 **证书** 页面导入原 APK 使用的签名证书。新项目可创建证书，但输入 APK 也必须先用该证书签名。
 2. 在 **加固** 页面选择已签名 APK，查看预检结果。
@@ -55,6 +56,18 @@ xattr -rd com.apple.quarantine /Applications/MocikaShield.app
 该命令移除隔离标记，不代表应用已获 Apple 公证。随后重新打开；其他问题见[使用指南](docs/usage.md)。
 
 </details>
+
+## Android 应用
+
+本仓库同时构建 Android 原生应用：界面使用 **Jetpack Compose + Material 3**，后端通过 JNI 复用纯 Rust 原生工具链与证书库，全程无需 Java、keytool 或 Android SDK。
+
+- **系统要求**：Android 9（API 28）及以上；仅提供标准运行时，不提供 Android 4.4 工控目标模式。
+- **发布形式**：`arm64-v8a` 与 `x86_64` 分别构建为独立 APK，按设备架构选择；当前由 [Android 工作流](.github/workflows/android.yml) 产出。
+- **功能范围**：APK 预检与加固（兼容／严格环境策略、可选自动签名）、独立签名、证书新建／导入／设为默认／校验／删除、保存 APK 与调用系统安装器。
+- **签名约束**：自动签名证书需与原 APK 的签名证书一致；不一致时会被拒绝，避免产出无法启动的包。
+- **当前边界**：Compose 界面暂不包含应用分享、匿名统计、在线更新与批量任务；这些能力仍由桌面 GUI／CLI 提供。证书与数据保存在应用私有目录，卸载会清除，请自行备份 Keystore。当前 CI 构建使用临时签名密钥，不同构建之间覆盖安装会提示签名不一致，需先卸载旧版。
+
+构建、签名与使用说明见 [Android 应用指南](docs/ops/android.md)，架构与兼容边界见 [Android 适配设计](docs/design/android-adaptation.md)。
 
 ## 界面预览
 
@@ -105,6 +118,7 @@ APK、证书、密钥库和签名密码只在本机处理，不上传业务文�
 | GUI 操作、签名证书、配置位置、CLI 用法 | [使用指南](docs/usage.md) |
 | 安装与运行问题 | [本地排障](docs/ops/troubleshooting.md) |
 | 从源码编译 | [构建指南](docs/ops/build.md)、[环境要求](docs/ops/environment.md) |
+| Android 应用使用、构建与发布 | [Android 应用指南](docs/ops/android.md)、[Android 适配设计](docs/design/android-adaptation.md) |
 | 模块结构、原理与设计 | [文档导航](docs/README.md) |
 | 后续规划 | [路线图](docs/process/roadmap.md) |
 

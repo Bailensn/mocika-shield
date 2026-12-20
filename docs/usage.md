@@ -11,7 +11,9 @@
 > xattr -rd com.apple.quarantine "/你的实际目录/MocikaShield.app"
 > ```
 
-正式 GUI 为 Tauri 版，Linux / macOS / Windows 使用同一套界面。当前界面以加固、签名、证书、设置、关于为主，签名证书已从设置页拆出，由证书页统一管理。
+> **Android 用户**：Android 版为 Jetpack Compose 原生应用，使用“加固／签名／证书／关于”四个底部页签，无需 Java；安装、证书兼容边界与构建说明见 [Android 应用指南](ops/android.md)。
+
+正式桌面 GUI 为 Tauri 版，Linux / macOS / Windows 使用同一套界面。当前界面以加固、签名、证书、设置、关于为主，签名证书已从设置页拆出，由证书页统一管理。
 
 - **加固**：选择 APK → 查看风险预检 → 确认加固方案、输出与签名 → 执行；输出文件名可在开始前修改
 - **签名**：拖入或选择 APK → 选择证书 → 点击签名；签名成功后只保留“继续签名”入口

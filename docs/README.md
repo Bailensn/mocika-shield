@@ -7,6 +7,7 @@
 | 需要做什么 | 文档 |
 |---|---|
 | 加固、签名、管理证书 | [使用指南](usage.md) |
+| 在 Android 设备上使用、构建与发布 | [Android 应用指南](ops/android.md) |
 | 配置 Java、排查安装／启动／签名问题 | [环境要求](ops/environment.md)、[本地排障](ops/troubleshooting.md) |
 | 接入 CLI、Skill 或 MCP | [三平台 Agent 接入](ops/agent-setup.md)、[共享资料命令](ops/shared-data-cli.md) |
 | 了解发送了哪些数据、如何关闭 | [统计、错误报告与应用分享](ops/telemetry.md) |
@@ -17,6 +18,7 @@
 | 需要做什么 | 文档 |
 |---|---|
 | 从源码构建 | [构建指南](ops/build.md)、[工程架构](design/architecture.md) |
+| Android 构建流水线与模拟器冒烟 | [Android 应用指南](ops/android.md)、[Android 工作流](../.github/workflows/android.yml) |
 | 提交、合并和发布 | [提交规范](process/commit-convention.md)、[发布流程](process/release.md) |
 | 选择验证范围 | [测试清单](process/test-checklist.md)、[Agent 平台验收](process/agent-desktop-platforms-plan.md) |
 | 查看当前任务／历史决定 | [路线图](process/roadmap.md)、[历史档案](process/roadmap-history.md) |
@@ -29,6 +31,7 @@
 
 - **加固与兼容**：[技术内参](design/internals.md)、[Native 打包与 16 KB](design/native-library-packaging.md)、[不支持的 ABI](design/unsupported-abi.md)、[Android 4.4](design/android-4.4-compatibility.md)、[混合 ABI](design/android-4.4-mixed-abi.md)。
 - **运行时与壳特征**：[缓存／Root 策略](design/runtime-security.md)、[Native 库别名](design/native-library-alias.md)、[壳身份与 JNI](design/stub-identity.md)、[导出面](design/native-surface.md)、[Manifest 契约](design/manifest-runtime-contract.md)、[Stub DEX 精简](design/stub-dex-minimization.md)。
+- **Android 应用**：[Android 适配设计](design/android-adaptation.md)、[使用与构建](ops/android.md)。
 - **桌面与工具链**：[GUI](design/gui.md)、[Java 探测](design/java-tool-discovery.md)、[中文兼容](design/chinese-toolchain-compatibility.md)、[Java 参数适配](design/java-tool-adapter.md)、[处理成本基线](design/apk-processing-baseline.md)、[轻量化边界](design/toolchain-modernization.md)。
 - **Agent 与共享服务**：[整体接入](design/agent-integration.md)、[共享应用](design/shared-application.md)、[受控执行器](design/agent-executor.md)、[CLI 契约](design/agent-cli-contract.md)、[共享绑定](design/shared-agent-binding.md)、[三平台适配](design/agent-desktop-platforms.md)。
 - **MCP**：[传输与会话](design/local-mcp.md)、[共享范围](design/shared-mcp.md)、[单次签名](design/controlled-signing.md)、[管理](design/shared-mcp-management.md)、[证书生命周期](design/mcp-certificate-lifecycle.md)。

@@ -169,6 +169,7 @@ GUI、CLI、Skill、MCP 与未来 TUI 是同一工具的不同入口。加固、
 | [README.md](README.md) | 用户快速开始、工作原理概览 |
 | [docs/README.md](docs/README.md) | 文档总览、模块概览、阅读路线 |
 | [docs/ops/build.md](docs/ops/build.md) | 从源码编译的详细步骤（含 GUI、Windows） |
+| [docs/ops/android.md](docs/ops/android.md) | Android 应用使用、构建、发布与模拟器冒烟 |
 | [docs/ops/environment.md](docs/ops/environment.md) | 环境要求与 NDK 配置（含 Windows Scoop 一键配置） |
 | [docs/ops/project-statistics.md](docs/ops/project-statistics.md) | 维护统计口径、自动化流程与数据边界 |
 | [docs/usage.md](docs/usage.md) | CLI 与 GUI 使用指南 |
@@ -191,6 +192,7 @@ GUI、CLI、Skill、MCP 与未来 TUI 是同一工具的不同入口。加固、
 | [docs/design/android-4.4-compatibility.md](docs/design/android-4.4-compatibility.md) | Android 4.4 工控兼容：双 NDK、ABI、运行时分流与验证方案 |
 | [docs/design/architecture.md](docs/design/architecture.md) | 完整目录结构、工具路径检测逻辑、构建产物路径 |
 | [docs/design/gui.md](docs/design/gui.md) | GUI 设计：唯一正式桌面 GUI、页面结构、签名配置与维护约束 |
+| [docs/design/android-adaptation.md](docs/design/android-adaptation.md) | Android 适配：Compose 原生界面、JNI 桥接、原生工具链与发布边界 |
 | [docs/process/commit-convention.md](docs/process/commit-convention.md) | Commit Message 规范 |
 | [docs/process/release.md](docs/process/release.md) | 发布流程、版本号管理、三平台发布检查清单 |
 | [docs/process/test-checklist.md](docs/process/test-checklist.md) | 发布前与关键改动后的回归测试清单 |

@@ -8,7 +8,7 @@
 
 Protect and sign Android APKs and manage certificates locally. DEX encryption, certificate binding, and baseline runtime protection raise the cost of static analysis, tampering, and unauthorized re-signing—not a guarantee against unpacking or reverse engineering.
 
-The desktop GUI supports Windows, macOS, Linux, and Chinese/English interfaces. Starting with 1.5.0, desktop packages also bundle a CLI and local MCP server for automation.
+The desktop GUI supports Windows, macOS, Linux, and Chinese/English interfaces. Starting with 1.5.0, desktop packages also bundle a CLI and local MCP server for automation. A native Android app (Jetpack Compose) is also available for on-device protection, signing, and certificate management.
 
 > Use only with applications you own or are authorized to protect. Do not bypass third-party protections or use this tool for unauthorized purposes.
 
@@ -19,6 +19,7 @@ The desktop GUI supports Windows, macOS, Linux, and Chinese/English interfaces. 
 - **Integrated signing:** import, create, and manage certificates; automatically sign protected output or sign an APK independently.
 - **Reusable settings:** remember protection options and the protection page's certificate choice, customize output directory and filename, and freeze each running task's configuration.
 - **Installation compatibility:** handle APK ZIP alignment and common native-library cases, with separate standard and Android 4.4 industrial modes.
+- **Native Android app:** Jetpack Compose UI over the pure-Rust toolchain, with no Java or Android SDK required on-device; released separately for `arm64-v8a` and `x86_64`.
 - **Diagnostics:** copy sanitized summaries and optionally preview and submit an error report. APKs and signing materials are processed locally.
 
 ## Download and Quick Start
@@ -33,7 +34,7 @@ Download a stable desktop installer from [GitHub Releases](https://github.com/mo
 
 The Windows desktop app does not support Windows 7, 8, or 8.1; upgrade to Windows 10 or later. This desktop requirement is separate from the Android versions supported by protected APKs.
 
-Install a **full JDK 8 or later**, with `java` and `keytool` available. Desktop release users do not need to install the Android SDK. Installers are not commercially code-signed or notarized; download only from a trusted source.
+Install a **full JDK 8 or later**, with `java` and `keytool` available. Desktop release users do not need to install the Android SDK. Installers are not commercially code-signed or notarized; download only from a trusted source. The Android app requires no Java and supports Android 9 (API 28) or later.
 
 1. In **Certificates**, import the original APK's signing certificate. For a new project, you may create one, but the input APK must also be signed with it first.
 2. In **Protect**, select an already signed APK and review the preflight results.
@@ -55,6 +56,18 @@ xattr -rd com.apple.quarantine /Applications/MocikaShield.app
 This removes quarantine; it does not mean the application is notarized by Apple. Open it again. See the [usage guide](docs/usage.md) for more help.
 
 </details>
+
+## Android App
+
+This repository also builds a native Android app: **Jetpack Compose + Material 3** for the UI, with a JNI bridge to the same pure-Rust toolchain and certificate store. It requires no Java, keytool, or Android SDK on the device.
+
+- **Requirements:** Android 9 (API 28) or later; standard runtime only (no Android 4.4 industrial target mode).
+- **Packaging:** separate APKs for `arm64-v8a` and `x86_64`; built by the [Android workflow](.github/workflows/android.yml).
+- **Features:** APK preflight and protection (compatible/strict environment policy, optional automatic signing), standalone signing, certificate create/import/default/verify/delete, save to a user-selected location, and launch the system installer.
+- **Signing rule:** the automatic-signing certificate must match the input APK's signing certificate; mismatches are rejected to avoid producing an app that cannot start.
+- **Current scope:** the Compose UI does not yet include app-usage sharing, anonymous telemetry, online updates, or batch processing; those remain in the desktop GUI/CLI. Certificates and data live in the app's private storage and are removed on uninstall—back up your keystore.
+
+See the [Android guide](docs/ops/android.md) and [Android adaptation design](docs/design/android-adaptation.md) (currently Chinese) for usage and build details.
 
 ## Preview
 
