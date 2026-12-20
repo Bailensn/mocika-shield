@@ -1,0 +1,496 @@
+name: Android
+
+on:
+  push:
+    branches:
+      - android-adaptation
+      - "android/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/shield-gui/**"
+      - "crates/**"
+      - "shield-stub/**"
+      - "scripts/**"
+      - "tools/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_NDK_VERSION: 29.0.14206865
+
+jobs:
+  resources:
+    name: 构建 Android 壳资源
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 配置 Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: 配置 Android 命令行工具
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: 配置 Gradle 依赖镜像
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/ci-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def projectReposAllowed = true
+          settingsEvaluated { settings ->
+              projectReposAllowed = settings.dependencyResolutionManagement.repositoriesMode.get().toString() != 'FAIL_ON_PROJECT_REPOS'
+              settings.pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  maven { url mirror }
+              }
+              if (!projectReposAllowed) {
+                  settings.dependencyResolutionManagement.repositories {
+                      google()
+                      maven { url mirror }
+                  }
+              }
+          }
+          gradle.projectsLoaded {
+              rootProject.allprojects {
+                  buildscript { repositories { maven { url mirror } } }
+                  if (projectReposAllowed) {
+                      repositories { maven { url mirror } }
+                  }
+              }
+          }
+          EOF
+
+      - name: 配置 Android SDK / NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: 配置 Rust Android target 与构建工具
+        run: |
+          rustup target add \
+            aarch64-linux-android \
+            armv7-linux-androideabi \
+            i686-linux-android \
+            x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: 缓存 Gradle 依赖
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-stub-${{ hashFiles('shield-stub/**/*.gradle*', 'shield-stub/gradle/**', 'shield-stub/settings.gradle*') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: 缓存壳资源产物
+        id: stub-cache
+        uses: actions/cache@v4
+        with:
+          path: shield-stub/build/outputs/resources
+          key: stub-resources-${{ runner.os }}-${{ hashFiles('shield-stub/**', 'scripts/build-stub.sh', 'scripts/stub_bindings.py', 'scripts/manifest_contract.py', 'scripts/stub_dex_contract.py', 'scripts/native_surface.py', 'scripts/native-build-flags.sh', 'scripts/stub-dex-limits.json') }}
+          restore-keys: |
+            stub-resources-${{ runner.os }}-
+
+      - name: 构建标准壳资源
+        if: steps.stub-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if ./scripts/build-stub.sh; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "壳资源构建失败（第 $attempt 次），等待后重试..." >&2
+              sleep 30
+            fi
+          done
+          exit 1
+
+      - name: 上传壳资源
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-resources
+          path: shield-stub/build/outputs/resources/resources.zip
+          if-no-files-found: error
+
+  native-tools:
+    name: 原生工具链回归
+    needs: resources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 配置 Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: 配置 Android 命令行工具
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: 配置 Gradle 依赖镜像
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/ci-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def projectReposAllowed = true
+          settingsEvaluated { settings ->
+              projectReposAllowed = settings.dependencyResolutionManagement.repositoriesMode.get().toString() != 'FAIL_ON_PROJECT_REPOS'
+              settings.pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  maven { url mirror }
+              }
+              if (!projectReposAllowed) {
+                  settings.dependencyResolutionManagement.repositories {
+                      google()
+                      maven { url mirror }
+                  }
+              }
+          }
+          gradle.projectsLoaded {
+              rootProject.allprojects {
+                  buildscript { repositories { maven { url mirror } } }
+                  if (projectReposAllowed) {
+                      repositories { maven { url mirror } }
+                  }
+              }
+          }
+          EOF
+
+      - name: 安装原生工具链夹具所需 SDK 组件
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "build-tools;36.0.0"
+
+      - name: 缓存 Gradle 依赖（冒烟夹具）
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-smoke-${{ hashFiles('tests/fixtures/android-smoke-app/**/*.gradle*', 'tests/fixtures/android-smoke-app/gradle/**') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-smoke-
+
+      - name: 下载壳资源
+        uses: actions/download-artifact@v7
+        with:
+          name: android-resources
+          path: shield-stub/build/outputs/resources
+
+      - name: 缓存 Cargo 依赖
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-native-tools-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/shield-core/Cargo.toml') }}
+          restore-keys: |
+            cargo-native-tools-${{ runner.os }}-
+
+      - name: 运行原生工具链单元测试
+        run: "cargo test -p shield-core --features native-tools --lib 'native::' -- --test-threads=1"
+
+      - name: 运行原生签名与证书端到端测试
+        run: bash tests/scripts/run-native-sign-e2e.sh
+
+      - name: 运行原生加固端到端测试
+        run: bash tests/scripts/run-native-protect-e2e.sh
+
+      - name: 构建并加固可启动冒烟 APK（原生工具链）
+        env:
+          CLI_FEATURES: native-tools
+          GRADLE_OPTS: -Xmx2048m -Dfile.encoding=UTF-8
+          SHIELD_E2E_ARTIFACT_DIR: ${{ github.workspace }}/android-protected-apks
+        run: bash tests/scripts/run-protect-e2e.sh
+
+      - name: 上传加固运行冒烟 APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-protected-smoke
+          path: android-protected-apks/*.apk
+          if-no-files-found: error
+
+  android-apk:
+    name: 构建 Android APK
+    needs: resources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 配置 Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: 配置 Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/shield-gui/package-lock.json
+
+      - name: 配置 Android 命令行工具
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: 配置 Gradle 依赖镜像
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/ci-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def projectReposAllowed = true
+          settingsEvaluated { settings ->
+              projectReposAllowed = settings.dependencyResolutionManagement.repositoriesMode.get().toString() != 'FAIL_ON_PROJECT_REPOS'
+              settings.pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  maven { url mirror }
+              }
+              if (!projectReposAllowed) {
+                  settings.dependencyResolutionManagement.repositories {
+                      google()
+                      maven { url mirror }
+                  }
+              }
+          }
+          gradle.projectsLoaded {
+              rootProject.allprojects {
+                  buildscript { repositories { maven { url mirror } } }
+                  if (projectReposAllowed) {
+                      repositories { maven { url mirror } }
+                  }
+              }
+          }
+          EOF
+
+      - name: 配置 Android SDK / NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: 配置 Rust Android target
+        run: |
+          rustup target add \
+            aarch64-linux-android \
+            armv7-linux-androideabi \
+            i686-linux-android \
+            x86_64-linux-android
+
+      - name: 下载壳资源
+        uses: actions/download-artifact@v7
+        with:
+          name: android-resources
+          path: shield-stub/build/outputs/resources
+
+      - name: 缓存 Gradle 依赖
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-tauri-${{ hashFiles('apps/shield-gui/src-tauri/tauri*.json', 'apps/shield-gui/src-tauri/gen/android/**/*.gradle*', 'apps/shield-gui/src-tauri/gen/android/gradle/**') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: 安装前端依赖
+        working-directory: apps/shield-gui
+        run: npm ci
+
+      - name: 初始化 Android 工程
+        working-directory: apps/shield-gui
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d src-tauri/gen/android ]; then
+            npx tauri android init --ci --skip-targets-install
+          fi
+
+      - name: 生成 Android 应用图标
+        working-directory: apps/shield-gui
+        run: npx tauri icon src-tauri/icons/logo.svg
+
+      - name: 上传 Android 脚手架
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-scaffold
+          path: apps/shield-gui/src-tauri/gen/android
+          include-hidden-files: true
+          if-no-files-found: warn
+
+      - name: 生成 CI 发布签名密钥（临时）
+        shell: bash
+        run: |
+          set -euo pipefail
+          KS_PASS="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+          export KS_PASS
+          KS_PATH="$RUNNER_TEMP/mocika-shield-ci.p12"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KS_PATH" \
+            -storepass:env KS_PASS -keypass:env KS_PASS \
+            -alias mocika-ci -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Mocika Shield CI, OU=Android, O=MocikaDev, C=CN"
+          printf 'storeFile=%s\nkeyAlias=mocika-ci\npassword=%s\n' "$KS_PATH" "$KS_PASS" \
+            > apps/shield-gui/src-tauri/gen/android/keystore.properties
+          chmod 600 apps/shield-gui/src-tauri/gen/android/keystore.properties "$KS_PATH"
+
+      - name: 构建 Android APK（发布签名，按 ABI 拆分）
+        working-directory: apps/shield-gui
+        env:
+          CI: "true"
+        run: |
+          npx tauri android build --apk --split-per-abi --target aarch64 x86_64 --ci
+
+      - name: 整理分 ABI 产物
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/arm64-v8a dist/x86_64
+          for apk in $(find apps/shield-gui/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | sort); do
+            abis="$(unzip -l "$apk" | awk '$4 ~ /^lib\// {split($4, a, "/"); print a[2]}' | sort -u | tr '\n' ' ')"
+            case "$abis" in
+              "arm64-v8a ")
+                cp "$apk" "dist/arm64-v8a/Mocika-Shield-arm64-v8a.apk"
+                ;;
+              "x86_64 ")
+                cp "$apk" "dist/x86_64/Mocika-Shield-x86_64.apk"
+                ;;
+              *)
+                echo "忽略非单 ABI 产物: $apk（$abis）"
+                ;;
+            esac
+          done
+          ls -lh dist/arm64-v8a dist/x86_64
+          test -f dist/arm64-v8a/Mocika-Shield-arm64-v8a.apk
+          test -f dist/x86_64/Mocika-Shield-x86_64.apk
+
+      - name: 上传 arm64 APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-arm64
+          path: dist/arm64-v8a/Mocika-Shield-arm64-v8a.apk
+          if-no-files-found: error
+
+      - name: 上传 x86_64 APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-x86_64
+          path: dist/x86_64/Mocika-Shield-x86_64.apk
+          if-no-files-found: error
+
+      - name: 上传更新后的 Cargo.lock
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: warn
+
+  android-smoke:
+    name: Android 模拟器冒烟
+    needs: [android-apk, native-tools]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 配置 Android 命令行工具
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: 下载 x86_64 APK
+        uses: actions/download-artifact@v7
+        with:
+          name: android-apk-x86_64
+          path: android-smoke-apk
+
+      - name: 下载加固运行冒烟 APK
+        uses: actions/download-artifact@v7
+        with:
+          name: android-protected-smoke
+          path: android-protected-apks
+
+      - name: 启用 KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: 启动模拟器并运行冒烟脚本
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: |
+            APK="$(find "$GITHUB_WORKSPACE/android-smoke-apk" -name '*.apk' | head -n 1)"; echo "待测 APK: $APK"; bash "$GITHUB_WORKSPACE/scripts/android-emulator-smoke.sh" "$APK" "$GITHUB_WORKSPACE/android-smoke-artifacts" && bash "$GITHUB_WORKSPACE/scripts/android-protected-smoke.sh" "$GITHUB_WORKSPACE/android-protected-apks" "$GITHUB_WORKSPACE/android-smoke-artifacts"
+
+      - name: 上传模拟器冒烟产物
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-smoke-artifacts
+          path: android-smoke-artifacts
+          if-no-files-found: warn
